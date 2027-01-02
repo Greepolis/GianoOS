@@ -995,6 +995,47 @@ uint64_t LoadLibraryA(const char *name) {
     return LoadLibraryW(w);
 }
 
+void RaiseException(uint32_t code, uint32_t flags, uint32_t nargs, const uint64_t *args);
+
+/* What a program calls when a function it put off loading is not there, and has nothing
+ * of its own to do about it. It says which, as a stub of ntdll does, and the exception
+ * is the one the compiler's own helper raises. */
+void *DelayLoadFailureHook(const char *dll, const char *name) {
+    if (((uintptr_t)name >> 16) == 0u) {
+        (void)DbgPrint("unimplemented: %s.#%u\n", dll, (unsigned)(uintptr_t)name);
+    } else {
+        (void)DbgPrint("unimplemented: %s.%s\n", dll, name);
+    }
+    RaiseException(0xC06D007Fu, 1u /* EXCEPTION_NONCONTINUABLE */, 0, 0);
+    return 0;
+}
+
+/* The first call of a function whose DLL is loaded only then: `d` is the DLL's
+ * IMAGE_DELAYLOAD_DESCRIPTOR, and `thunk` the entry of its table the call went through,
+ * which has the function's address from now on. */
+void *ResolveDelayLoadedAPI(void *base, const uint32_t *d, void *(*dll_hook)(uint32_t, void *),
+                            void *(*system_hook)(const char *, const char *), void **thunk, uint32_t flags) {
+    uint8_t *const image = base;
+    const char *const dll = (const char *)(image + d[1]);
+    uint64_t *const module = (uint64_t *)(void *)(image + d[2]);
+    const uint64_t entry = ((const uint64_t *)(const void *)(image + d[4]))[thunk - (void **)(void *)(image + d[3])];
+    const char *const name = (entry >> 63) ? (const char *)(uintptr_t)(entry & 0xFFFFu)
+                                           : (const char *)(image + (uint32_t)entry + 2u);
+    void *at;
+
+    (void)flags;
+    (void)dll_hook;     /* asked on Windows with a record of what failed; the other will do */
+    if (!*module) {
+        *module = LoadLibraryA(dll);
+    }
+    at = *module ? GetProcAddress(*module, name) : 0;
+    if (!at) {
+        return system_hook ? system_hook(dll, name) : DelayLoadFailureHook(dll, name);
+    }
+    *thunk = at;
+    return at;
+}
+
 /* The flags choose where Windows searches (LOAD_LIBRARY_SEARCH_*), which this
  * loader does not - it has one order, system32 first - and whether the DLL is
  * wanted as data or without what it refers to: then it is mapped as an image
@@ -2593,6 +2634,36 @@ BOOL32 GetProcessHandleCount(uint64_t h, uint32_t *count) {
     return failed(st) ? fail(st) : 1;
 }
 
+uint32_t GetPriorityClass(uint64_t h);
+
+/* One class is there to be set; asking for another is refused, not pretended. */
+BOOL32 SetPriorityClass(uint64_t h, uint32_t which) {
+    const uint32_t now = GetPriorityClass(h);
+
+    if (now == 0 || which == now) {
+        return now != 0;
+    }
+    set_error(which == 0x40u || which == 0x80u || which == 0x100u || which == 0x4000u || which == 0x8000u
+                  ? 5u /* ERROR_ACCESS_DENIED */
+                  : ERROR_INVALID_PARAMETER);
+    return 0;
+}
+
+/* a * b / c, rounded to the nearest and away from zero, or -1 when it has no answer. */
+int32_t MulDiv(int32_t a, int32_t b, int32_t c) {
+    int64_t n = (int64_t)a * b, d = c;
+
+    if (d < 0) {
+        d = -d;
+        n = -n;
+    }
+    if (d == 0) {
+        return -1;
+    }
+    n = (n < 0 ? n - d / 2 : n + d / 2) / d;
+    return n > 0x7FFFFFFF || n < -0x7FFFFFFF ? -1 : (int32_t)n;
+}
+
 /* NORMAL_PRIORITY_CLASS, the only one there is. */
 uint32_t GetPriorityClass(uint64_t h) {
     uint8_t p[2];
@@ -4088,6 +4159,7 @@ uint16_t GetSystemDefaultLangID(void) { return 0x0409u; }
 uint16_t GetUserDefaultLangID(void) { return 0x0409u; }
 uint32_t GetSystemDefaultLCID(void) { return 0x0409u; }
 uint32_t GetUserDefaultLCID(void) { return 0x0409u; }
+uint32_t GetThreadLocale(void) { return 0x0409u; }
 uint32_t GetACP(void) { return 1252u; }
 uint32_t GetOEMCP(void) { return 437u; }
 

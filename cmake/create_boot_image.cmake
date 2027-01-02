@@ -209,7 +209,7 @@ endif()
 set(WIN_SYS_DIR "${EFI_ROOT_DIR}/usr/lib/windows/system32")
 foreach(WIN_DLL ntdll.dll msvcrt.dll kernel32.dll user32.dll advapi32.dll shell32.dll gdi32.dll hid.dll
                 imm32.dll setupapi.dll
-                ws2_32.dll ole32.dll oleaut32.dll combase.dll propsys.dll crypt32.dll bcrypt.dll bcryptprimitives.dll iphlpapi.dll mpr.dll psapi.dll secur32.dll version.dll api-ms-win-core-synch-l1-2-0.dll winver.exe)
+                ws2_32.dll ole32.dll oleaut32.dll combase.dll propsys.dll crypt32.dll bcrypt.dll bcryptprimitives.dll iphlpapi.dll mpr.dll psapi.dll secur32.dll version.dll ucrtbase.dll comctl32.dll comdlg32.dll shlwapi.dll api-ms-win-core-synch-l1-2-0.dll winver.exe)
     if(EXISTS "${CMAKE_BINARY_DIR}/win/${WIN_DLL}")
         file(MAKE_DIRECTORY "${WIN_SYS_DIR}")
         file(COPY_FILE "${CMAKE_BINARY_DIR}/win/${WIN_DLL}" "${WIN_SYS_DIR}/${WIN_DLL}" ONLY_IF_DIFFERENT)

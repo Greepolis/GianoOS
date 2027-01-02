@@ -1032,6 +1032,7 @@ typedef struct {
     int left, plus, space, alt, zero;
     long width;
     long prec;          /* -1: none */
+    uint64_t opt;       /* VC_PRINT_*: 0 is msvcrt.dll's own way */
 } fspec;
 
 /* An integer, already split into sign and magnitude. */
@@ -1276,6 +1277,19 @@ static int round_digits(char *dig, int *n, int keep) {
     return 1;
 }
 
+/* ucrtbase's: the standard's words, in the case of the conversion. */
+static int nonfinite_modern(uint64_t bits, char *out, int *neg, int upper) {
+    const char *name = (bits & 0xFFFFFFFFFFFFFull) == 0 ? "inf" : bits == 0xFFF8000000000000ull ? "nan(ind)"
+                       : (bits & (1ull << 51)) ? "nan" : "nan(snan)";
+    int n;
+
+    *neg = (int)(bits >> 63);
+    for (n = 0; name[n]; n++) {
+        out[n] = (char)(upper ? vc_toupper(name[n]) : name[n]);
+    }
+    return n;
+}
+
 /* msvcrt's names for what is not a number. Returns the length, 0 if v is finite. */
 static int nonfinite_text(double v, char *out, int *neg, int conv_e, long prec) {
     union {
@@ -1319,7 +1333,7 @@ static int nonfinite_text(double v, char *out, int *neg, int conv_e, long prec) 
     return n;
 }
 
-static int put_exponent(char *out, int x, int upper) {
+static int put_exponent(char *out, int x, int upper, int least) {
     int n = 0;
     char t[8];
     int k = 0;
@@ -1333,7 +1347,7 @@ static int put_exponent(char *out, int x, int upper) {
         t[k++] = (char)('0' + x % 10);
         x /= 10;
     } while (x);
-    while (k < 3) {
+    while (k < least) {
         t[k++] = '0';
     }
     while (k > 0) {
@@ -1343,19 +1357,25 @@ static int put_exponent(char *out, int x, int upper) {
 }
 
 /* The body of %e, %f or %g: no sign, which the caller puts in front. */
-static int float_body(char *out, double v, int conv, long prec, int alt, int *neg) {
+static int float_body(char *out, double v, int conv, const fspec *f, int *neg) {
+    const int alt = f->alt, modern = (f->opt & VC_PRINT_MODERN) != 0;
+    long prec = f->prec;
     static char dig[DEC_MAX + 8];
     union {
         double d;
         uint64_t u;
     } x;
-    int n, intlen, len = 0, upper = (conv == 'E' || conv == 'G'), lower_conv = conv | 0x20;
-    int nf = nonfinite_text(v, out, neg, lower_conv == 'e', prec);
+    int n, intlen, len = 0, upper = (conv == 'E' || conv == 'G' || conv == 'F'), lower_conv = conv | 0x20;
+    int nf;
 
+    x.d = v;
+    if (modern && ((x.u >> 52) & 0x7FFu) == 0x7FFu) {
+        return nonfinite_modern(x.u, out, neg, upper);
+    }
+    nf = nonfinite_text(v, out, neg, lower_conv == 'e', prec);
     if (nf) {
         return nf;
     }
-    x.d = v;
     *neg = (int)(x.u >> 63);
     x.u &= ~(1ull << 63);
     if (prec > 1100) {
@@ -1422,7 +1442,7 @@ static int float_body(char *out, double v, int conv, long prec, int alt, int *ne
                     len--;      /* the point goes too */
                 }
             }
-            len += put_exponent(out + len, x10, upper);
+            len += put_exponent(out + len, x10, upper, modern && !(f->opt & VC_PRINT_EXP3) ? 2 : 3);
         } else {
             int start;
 
@@ -1471,7 +1491,7 @@ static void emit_float(vc_sink *s, const fspec *f, double v, int conv) {
         uint64_t u;
     } x;
 
-    len = float_body(body, v, conv, f->prec, f->alt, &neg);
+    len = float_body(body, v, conv, f, &neg);
     x.d = v;
     finite = ((x.u >> 52) & 0x7FFu) != 0x7FFu;
     if (neg) {
@@ -1510,7 +1530,12 @@ static uint32_t fmt_at(const void *f, int wide, size_t i) {
     return wide ? ((const uint16_t *)f)[i] : ((const uint8_t *)f)[i];
 }
 
-size_t vc_format(vc_sink *s, const void *fmt, int fw, va_list ap) {
+size_t vc_format(vc_sink *s, const void *fmt, int fw, va_list ap) { return vc_stdio_format(s, 0, fmt, fw, ap); }
+
+size_t vc_stdio_format(vc_sink *s, uint64_t opt, const void *fmt, int fw, va_list ap) {
+    /* The width of %s and %c: the function's own, except in a wide function that was
+     * told to go by the standard, where both are narrow. */
+    const int own = fw && !((opt & VC_PRINT_MODERN) && !(opt & VC_PRINT_LEGACY_WIDE));
     size_t i = 0;
 
     for (;;) {
@@ -1530,6 +1555,7 @@ size_t vc_format(vc_sink *s, const void *fmt, int fw, va_list ap) {
         f.left = f.plus = f.space = f.alt = f.zero = 0;
         f.width = 0;
         f.prec = -1;
+        f.opt = opt;
         for (;; i++) {
             c = fmt_at(fmt, fw, i);
             if (c == '-') f.left = 1;
@@ -1631,12 +1657,12 @@ size_t vc_format(vc_sink *s, const void *fmt, int fw, va_list ap) {
             case 'F':
             case 'g':
             case 'G':
-                emit_float(s, &f, va_arg(ap, double), c == 'F' ? 'f' : (int)c);
+                emit_float(s, &f, va_arg(ap, double), c == 'F' && !(opt & VC_PRINT_MODERN) ? 'f' : (int)c);
                 break;
             case 'c':
             case 'C': {
                 /* %c is the function's own width of character, %C the other. */
-                int arg_wide = (c == 'c') ? fw : !fw;
+                int arg_wide = (c == 'c') ? own : !own;
                 uint16_t ch;
                 if (lcount || wmod) arg_wide = 1;
                 if (hcount) arg_wide = 0;
@@ -1649,7 +1675,7 @@ size_t vc_format(vc_sink *s, const void *fmt, int fw, va_list ap) {
             }
             case 's':
             case 'S': {
-                int arg_wide = (c == 's') ? fw : !fw;
+                int arg_wide = (c == 's') ? own : !own;
                 const void *p;
                 long n = 0;
                 static const char nul[] = "(null)";
@@ -1746,265 +1772,324 @@ static double pow10_int(int e) {
     return neg ? 1.0 / r : r;
 }
 
-/* sscanf as msvcrt has it: the return is the number of assignments, or EOF
- * when the input ran out before the first conversion - which is why running
- * out (input_failure) and a mismatch (done) are two exits, not one. */
+#define SCAN_NAME scan_narrow
+#define SCAN_CH uint8_t
+#define SCAN_WIDE 0
+#include "crt_scan.h"
+
+#define SCAN_NAME scan_wide
+#define SCAN_CH uint16_t
+#define SCAN_WIDE 1
+#include "crt_scan.h"
+
 int vc_vsscanf(const char *s, const char *f, va_list ap) {
-    const char *start = s;
-    int assigned = 0, nconv = 0;
+    return scan_narrow((const uint8_t *)s, NULL, (const uint8_t *)f, VC_SCAN_LEGACY_WIDE, ap);
+}
 
-    while (*f) {
-        int suppress = 0, hcount = 0, lcount = 0, big = 0, wide = 0, ptr = 0;
-        long width = 0;
-        int conv;
+/* The length is a limit and not a promise: what comes first ends the input. */
+int vc_stdio_vsscanf(unsigned opt, const char *s, size_t n, const char *f, va_list ap) {
+    return scan_narrow((const uint8_t *)s, n > (size_t)-1 / 4u ? NULL : (const uint8_t *)s + n,
+                       (const uint8_t *)f, opt, ap);
+}
 
-        /* White space in the format matches any amount of it, none included. */
-        if (is_space((uint8_t)*f)) {
-            while (is_space((uint8_t)*f)) f++;
-            while (is_space((uint8_t)*s)) s++;
-            continue;
-        }
-        if (*f != '%') {
-            if (*s == 0) goto input_failure;
-            if (*s != *f) goto done;
-            s++;
-            f++;
-            continue;
-        }
-        /* A directive: assignment suppression, width, then msvcrt's size
-         * prefixes - I64 and I32 included - and the conversion. */
-        f++;
-        if (*f == '*') {
-            suppress = 1;
-            f++;
-        }
-        while (is_digit((uint8_t)*f)) {
-            width = width * 10 + (*f - '0');
-            f++;
-        }
-        for (;; f++) {
-            if (*f == 'h') hcount++;
-            else if (*f == 'l') lcount++;
-            else if (*f == 'w') wide = 1;
-            else if (*f == 'L') big = 1;
-            else if (*f == 'I') {
-                if (f[1] == '6' && f[2] == '4') { big = 1; f += 2; }
-                else if (f[1] == '3' && f[2] == '2') { f += 2; }
-                else ptr = 1;
-            } else break;
-        }
-        conv = (uint8_t)*f;
-        if (!conv) goto done;
-        f++;
+int vc_stdio_vswscanf(unsigned opt, const uint16_t *s, size_t n, const uint16_t *f, va_list ap) {
+    return scan_wide(s, n > (size_t)-1 / 4u ? NULL : s + n, f, opt, ap);
+}
 
-        switch (conv) {
-        case '%':
-            while (is_space((uint8_t)*s)) s++;
-            if (*s == 0) goto input_failure;
-            if (*s != '%') goto done;
-            s++;
-            break;
-        case 'n':
-            /* Characters consumed so far; not counted as an assignment. */
-            if (!suppress) {
-                *va_arg(ap, int *) = (int)(s - start);
-            }
-            break;
-        case 'd': case 'i': case 'u': case 'o': case 'x': case 'X': {
-            int base = conv == 'o' ? 8 : ((conv == 'x' || conv == 'X') ? 16 : (conv == 'i' ? 0 : 10));
-            int neg = 0, any = 0;
-            uint64_t v = 0;
-            long left = width ? width : 0x7FFFFFFF;
+static int scan_wide_args(const uint16_t *s, const uint16_t *f, ...) {
+    va_list ap;
+    int r;
 
-            while (is_space((uint8_t)*s)) s++;
-            if (*s == 0) goto input_failure;
-            if ((*s == '-' || *s == '+') && left > 0) {
-                neg = (*s == '-');
-                s++;
-                left--;
-            }
-            /* "0x" is a prefix only if a hex digit follows it and the width
-             * leaves room; otherwise the 0 is the number. */
-            if ((base == 0 || base == 16) && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') && left > 2 &&
-                digit_value((uint8_t)s[2]) < 16) {
-                s += 2;
-                left -= 2;
-                base = 16;
-            } else if (base == 0) {
-                base = (s[0] == '0') ? 8 : 10;
-            }
-            while (left > 0 && digit_value((uint8_t)*s) < base) {
-                v = v * (uint64_t)base + (uint64_t)digit_value((uint8_t)*s);
-                s++;
-                left--;
-                any = 1;
-            }
-            if (!any) goto done;
-            if (neg) v = 0u - v;
-            if (!suppress) {
-                if (big || ptr || lcount >= 2) *va_arg(ap, uint64_t *) = v;
-                else if (hcount >= 2) *va_arg(ap, uint8_t *) = (uint8_t)v;
-                else if (hcount == 1) *va_arg(ap, uint16_t *) = (uint16_t)v;
-                else *va_arg(ap, uint32_t *) = (uint32_t)v;
-                assigned++;
-            }
-            break;
-        }
-        case 'e': case 'E': case 'f': case 'g': case 'G': {
-            int neg = 0, any = 0, e10 = 0;
-            uint64_t m = 0;
-            double r;
-            long left = width ? width : 0x7FFFFFFF;
+    va_start(ap, f);
+    r = scan_wide(s, NULL, f, VC_SCAN_LEGACY_WIDE, ap);
+    va_end(ap);
+    return r;
+}
 
-            while (is_space((uint8_t)*s)) s++;
-            if (*s == 0) goto input_failure;
-            if ((*s == '-' || *s == '+') && left > 0) {
-                neg = (*s == '-');
-                s++;
-                left--;
-            }
-            /* Digits past the nineteenth cannot change a double's nearest
-             * neighbour by more than the rounding below already does; they
-             * only move the point. This is not a correctly rounded strtod. */
-            while (left > 0 && is_digit((uint8_t)*s)) {
-                if (m < 1000000000000000000ull) m = m * 10u + (uint64_t)(*s - '0');
-                else e10++;
-                s++; left--; any = 1;
-            }
-            if (left > 0 && *s == '.') {
-                s++; left--;
-                while (left > 0 && is_digit((uint8_t)*s)) {
-                    if (m < 1000000000000000000ull) { m = m * 10u + (uint64_t)(*s - '0'); e10--; }
-                    s++; left--; any = 1;
-                }
-            }
-            if (!any) goto done;
-            if (left > 1 && (*s == 'e' || *s == 'E')) {
-                const char *p = s + 1;
-                long l2 = left - 1;
-                int eneg = 0, ev = 0, eany = 0;
-                if ((*p == '-' || *p == '+') && l2 > 1) { eneg = (*p == '-'); p++; l2--; }
-                while (l2 > 0 && is_digit((uint8_t)*p)) {
-                    if (ev < 10000) ev = ev * 10 + (*p - '0');
-                    p++; l2--; eany = 1;
-                }
-                if (eany) {
-                    e10 += eneg ? -ev : ev;
-                    s = p;
-                }
-            }
-            r = (double)m;
-            if (e10 > 0 && e10 < 700) r *= pow10_int(e10);
-            else if (e10 < 0 && e10 > -700) r /= pow10_int(-e10);
-            else if (e10 >= 700) r *= pow10_int(300) * pow10_int(e10 - 300);
-            if (neg) r = -r;
-            if (!suppress) {
-                if (lcount || big) *va_arg(ap, double *) = r;
-                else *va_arg(ap, float *) = (float)r;
-                assigned++;
-            }
-            break;
-        }
-        case 's': {
-            long left = width ? width : 0x7FFFFFFF;
-            void *dst = suppress ? NULL : va_arg(ap, void *);
-            long n = 0;
+/* The scanner's own number: no hexadecimal one, no "inf" and no "nan". */
+double vc_wcstod(const uint16_t *s, uint16_t **end) {
+    static const uint16_t f[] = {'%', 'l', 'f', '%', 'n', 0};
+    double v = 0.0;
+    int n = 0;
 
-            while (is_space((uint8_t)*s)) s++;
-            if (*s == 0) goto input_failure;
-            while (left > 0 && *s && !is_space((uint8_t)*s)) {
-                if (dst) {
-                    if (lcount || wide) ((uint16_t *)dst)[n] = (uint8_t)*s;
-                    else ((char *)dst)[n] = *s;
-                }
-                n++; s++; left--;
-            }
-            if (dst) {
-                if (lcount || wide) ((uint16_t *)dst)[n] = 0;
-                else ((char *)dst)[n] = 0;
-                assigned++;
-            }
-            break;
-        }
-        case 'c': {
-            long want = width ? width : 1, n;
-            void *dst = suppress ? NULL : va_arg(ap, void *);
-
-            for (n = 0; n < want; n++) {
-                if (s[n] == 0) {
-                    if (n == 0) goto input_failure;
-                    goto done;
-                }
-            }
-            for (n = 0; n < want; n++) {
-                if (dst) {
-                    if (lcount || wide) ((uint16_t *)dst)[n] = (uint8_t)s[n];
-                    else ((char *)dst)[n] = s[n];
-                }
-            }
-            s += want;
-            if (dst) assigned++;
-            break;
-        }
-        case '[': {
-            uint8_t set[256];
-            int negate = 0, k;
-            long left = width ? width : 0x7FFFFFFF, n = 0;
-            void *dst;
-
-            for (k = 0; k < 256; k++) set[k] = 0;
-            if (*f == '^') { negate = 1; f++; }
-            if (*f == ']') { set[(uint8_t)']'] = 1; f++; }
-            while (*f && *f != ']') {
-                if (f[1] == '-' && f[2] && f[2] != ']') {
-                    int a = (uint8_t)f[0], b = (uint8_t)f[2];
-                    for (k = a; k <= b; k++) set[k] = 1;
-                    f += 3;
-                } else {
-                    set[(uint8_t)*f] = 1;
-                    f++;
-                }
-            }
-            if (*f == ']') f++;
-            dst = suppress ? NULL : va_arg(ap, void *);
-            if (*s == 0) goto input_failure;
-            while (left > 0 && *s && (set[(uint8_t)*s] != 0) != negate) {
-                if (dst) {
-                    if (lcount || wide) ((uint16_t *)dst)[n] = (uint8_t)*s;
-                    else ((char *)dst)[n] = *s;
-                }
-                n++; s++; left--;
-            }
-            if (n == 0) goto done;
-            if (dst) {
-                if (lcount || wide) ((uint16_t *)dst)[n] = 0;
-                else ((char *)dst)[n] = 0;
-                assigned++;
-            }
-            break;
-        }
-        default:
-            goto done;
-        }
-        if (conv != 'n') nconv++;
+    if (scan_wide_args(s, f, &v, &n) != 1) {
+        v = 0.0;
+        n = 0;
     }
-done:
-    return assigned;
-input_failure:
-    return nconv == 0 ? -1 : assigned;
+    if (end) {
+        *end = (uint16_t *)(uintptr_t)(s + n);
+    }
+    return v;
+}
+
+/* ---- what ucrtbase.dll has and msvcrt.dll does not ------------------------ */
+
+static void utf8_byte(size_t *n, char **out, uint32_t b) {
+    if (*out) {
+        *(*out)++ = (char)b;
+    }
+    ++*n;
+}
+
+size_t vc_utf8_from_wide(char *out, const uint16_t *s) {
+    size_t n = 0;
+
+    for (; *s; s++) {
+        uint32_t c = *s;
+
+        if (c >= 0xD800u && c < 0xDC00u && s[1] >= 0xDC00u && s[1] < 0xE000u) {
+            c = 0x10000u + ((c - 0xD800u) << 10) + (*++s - 0xDC00u);
+        } else if (c >= 0xD800u && c < 0xE000u) {
+            c = 0xFFFDu;
+        }
+        if (c < 0x80u) {
+            utf8_byte(&n, &out, c);
+            continue;
+        }
+        if (c < 0x800u) {
+            utf8_byte(&n, &out, 0xC0u | (c >> 6));
+        } else {
+            if (c < 0x10000u) {
+                utf8_byte(&n, &out, 0xE0u | (c >> 12));
+            } else {
+                utf8_byte(&n, &out, 0xF0u | (c >> 18));
+                utf8_byte(&n, &out, 0x80u | ((c >> 12) & 0x3Fu));
+            }
+            utf8_byte(&n, &out, 0x80u | ((c >> 6) & 0x3Fu));
+        }
+        utf8_byte(&n, &out, 0x80u | (c & 0x3Fu));
+    }
+    if (out) {
+        *out = 0;
+    }
+    return n;
+}
+
+char *vc_strpbrk(const char *s, const char *accept) {
+
+    s += vc_strcspn(s, accept);
+    return *s ? (char *)(uintptr_t)s : NULL;
+}
+
+void *vc_bsearch(const void *key, const void *base, size_t n, size_t size,
+                 int (*cmp)(const void *, const void *)) {
+    const char *b = base;
+
+    while (n) {
+        const char *mid = b + (n / 2u) * size;
+        int c = cmp(key, mid);
+
+        if (c == 0) {
+            return (void *)(uintptr_t)mid;
+        }
+        if (c > 0) {
+            b = mid + size;
+            n--;
+        }
+        n /= 2u;
+    }
+    return NULL;
+}
+
+uint64_t vc_wcstoui64(const uint16_t *s, uint16_t **end, int base) {
+    const uint16_t *p = s, *digits;
+    uint64_t v = 0;
+    int neg = 0, over = 0;
+
+    while (*p < 0x80u && is_space(*p)) {
+        p++;
+    }
+    if (*p == '-' || *p == '+') {
+        neg = *p++ == '-';
+    }
+    if ((base == 0 || base == 16) && p[0] == '0' && (p[1] | 0x20u) == 'x' && wdigit(p[2]) < 16) {
+        p += 2;
+        base = 16;
+    } else if (base == 0) {
+        base = p[0] == '0' ? 8 : 10;
+    }
+    for (digits = p; wdigit(*p) < base; p++) {
+        uint64_t d = (uint64_t)wdigit(*p);
+
+        if (v > (UINT64_MAX - d) / (uint64_t)base) {
+            over = 1;
+        }
+        v = v * (uint64_t)base + d;
+    }
+    if (end) {
+        *end = (uint16_t *)(uintptr_t)(p == digits ? s : p);
+    }
+    return over ? UINT64_MAX : neg ? 0u - v : v;
+}
+
+uint16_t *vc_ui64tow(uint64_t v, uint16_t *out, int base) {
+    uint16_t t[65];
+    int n = 0, i = 0;
+
+    if (base >= 2 && base <= 36) {
+        do {
+            uint32_t d = (uint32_t)(v % (uint64_t)base);
+
+            t[n++] = (uint16_t)(d < 10u ? '0' + d : 'a' + (d - 10u));
+            v /= (uint64_t)base;
+        } while (v);
+    }
+    while (n) {
+        out[i++] = t[--n];
+    }
+    out[i] = 0;
+    return out;
+}
+
+/* The alphabets a program is likely to meet, by their blocks: not every character of
+ * one is a letter, and no table of Unicode's is here to say which. */
+static int wide_letter(uint16_t c) {
+    static const uint16_t block[][2] = {
+        {0xC0, 0x24F}, {0x370, 0x52F}, {0x5D0, 0x5EA}, {0x620, 0x64A}, {0x1E00, 0x1FFF},
+        {0x3041, 0x30FF}, {0x4E00, 0x9FFF}, {0xAC00, 0xD7A3},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof block / sizeof block[0]; i++) {
+        if (c >= block[i][0] && c <= block[i][1]) {
+            return c != 0xD7u && c != 0xF7u;    /* times and divided by */
+        }
+    }
+    return c == 0xAAu || c == 0xB5u || c == 0xBAu;
+}
+
+/* iswctype's classes are the C locale's, where nothing past ASCII is a letter. The
+ * isw functions of ucrtbase know Unicode's. */
+int vc_isw(uint16_t c, uint16_t mask) {
+    if (c < 0x80u) {
+        return vc_iswctype(c, mask);
+    }
+    if ((mask & 8u) && (c == 0x85u || c == 0xA0u || c == 0x1680u || (c >= 0x2000u && c <= 0x200Au) ||
+                        c == 0x2028u || c == 0x2029u || c == 0x202Fu || c == 0x205Fu || c == 0x3000u)) {
+        return 1;
+    }
+    if (mask & 0x10u) {     /* iswprint and iswgraph ask for punctuation with the rest */
+        return c >= 0xA0u && !(c >= 0xD800u && c < 0xE000u);
+    }
+    return (mask & 0x100u) && wide_letter(c);
+}
+
+/* Microsoft's _sys_errlist, whose words are not Linux's. */
+const char *vc_strerror(int e) {
+    static const char *const text[] = {
+        "No error", "Operation not permitted", "No such file or directory", "No such process",
+        "Interrupted function call", "Input/output error", "No such device or address", "Arg list too long",
+        "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable",
+        "Not enough space", "Permission denied", "Bad address", "Unknown error", "Resource device", "File exists",
+        "Improper link", "No such device", "Not a directory", "Is a directory", "Invalid argument",
+        "Too many open files in system", "Too many open files", "Inappropriate I/O control operation",
+        "Unknown error", "File too large", "No space left on device", "Invalid seek", "Read-only file system",
+        "Too many links", "Broken pipe", "Domain error", "Result too large", "Unknown error",
+        "Resource deadlock avoided", "Unknown error", "Filename too long", "No locks available",
+        "Function not implemented", "Directory not empty", "Illegal byte sequence",
+    };
+
+    return e >= 0 && (size_t)e < sizeof text / sizeof text[0] ? text[e] : "Unknown error";
+}
+
+/* The x87 does these to eighty bits. fsin and fcos leave an argument past 2^63 as it
+ * was, so that one is brought down first; near a multiple of pi a large argument loses
+ * bits, because the processor's pi has sixty-six. */
+#if defined(__x86_64__)
+static double x87_trig(double x, int cosine) {
+    long double v = x, two_pi = 6.283185307179586476925286766559L;
+
+    if (x != x || x - x != 0.0) {
+        return x - x;       /* not a number, and neither has infinity a sine */
+    }
+    if (x > 9.0e18 || x < -9.0e18) {
+        uint16_t sw;
+
+        do {
+            __asm__ __volatile__("fprem1\n\tfnstsw %1" : "+t"(v), "=a"(sw) : "u"(two_pi) : "cc");
+        } while (sw & 0x400u);
+    }
+    if (cosine) {
+        __asm__ __volatile__("fcos" : "+t"(v) : : "cc");
+    } else {
+        __asm__ __volatile__("fsin" : "+t"(v) : : "cc");
+    }
+    return (double)v;
+}
+
+double vc_log10(double x) {
+    long double v = x, lg2;
+
+    if (x != x || x < 0.0) {
+        return (x - x) / (x - x);
+    }
+    __asm__ __volatile__("fldlg2" : "=t"(lg2));
+    __asm__ __volatile__("fyl2x" : "+t"(v) : "u"(lg2) : "st(1)", "cc");
+    return (double)v;
+}
+#else
+static double x87_trig(double x, int cosine) { (void)cosine; return x - x; }
+double vc_log10(double x) { return x - x; }
+#endif
+
+double vc_sin(double x) { return x == 0.0 ? x : x87_trig(x, 0); }
+double vc_cos(double x) { return x87_trig(x, 1); }
+
+/* The one function under every printf of ucrtbase. What a short buffer does is the
+ * caller's option: _vsnprintf's way (-1, and no NUL), snprintf's (the whole length,
+ * cut) or neither (-2, cut). Held against what Wine's ucrtbase answers. */
+static int stdio_end(uint64_t opt, size_t n, void *buf, size_t cap, int wide) {
+    size_t at = n;
+
+    if (!buf) {
+        return (int)n;
+    }
+    if (n >= cap) {
+        if ((opt & VC_PRINT_LEGACY_NUL) && n == cap) {
+            return (int)n;
+        }
+        if (cap == 0 || (opt & VC_PRINT_LEGACY_NUL)) {
+            return (opt & VC_PRINT_LEGACY_NUL) || !(opt & VC_PRINT_STANDARD) ? -1 : (int)n;
+        }
+        at = cap - 1u;
+    }
+    if (wide) {
+        ((uint16_t *)buf)[at] = 0;
+    } else {
+        ((char *)buf)[at] = 0;
+    }
+    return n < cap || (opt & VC_PRINT_STANDARD) ? (int)n : -2;
+}
+
+int vc_stdio_vsprintf(uint64_t opt, char *buf, size_t cap, const char *fmt, va_list ap) {
+    vc_mem_sink m;
+
+    vc_mem_sink_init(&m, buf, buf ? cap : 0u, 0);
+    return stdio_end(opt, vc_stdio_format(&m.base, opt, fmt, 0, ap), buf, cap, 0);
+}
+
+int vc_stdio_vswprintf(uint64_t opt, uint16_t *buf, size_t cap, const uint16_t *fmt, va_list ap) {
+    vc_mem_sink m;
+
+    vc_mem_sink_init(&m, buf, buf ? cap : 0u, 1);
+    return stdio_end(opt, vc_stdio_format(&m.base, opt, fmt, 1, ap), buf, cap, 1);
 }
 
 /* ---- the command line ---------------------------------------------------- */
 
 typedef struct {
     char *out;
+    uint16_t *wide;     /* instead of out, and then cap and pos are units */
     size_t cap, pos;
     size_t *offsets;
     int max_args, argc;
+    int units;          /* count and write UTF-16, not UTF-8 */
 } argsink;
 
 static void arg_byte(argsink *a, uint8_t b) {
-    if (a->out && a->pos < a->cap) {
+    if (a->wide && a->pos < a->cap) {
+        a->wide[a->pos] = b;
+    } else if (a->out && a->pos < a->cap) {
         a->out[a->pos] = (char)b;
     }
     a->pos++;
@@ -2027,6 +2112,13 @@ static size_t arg_unit(argsink *a, const uint16_t *cmd, size_t i, size_t n) {
     uint32_t c = cmd[i];
     size_t used = 1;
 
+    if (a->units) {         /* as it came, a lone surrogate too */
+        if (a->wide && a->pos < a->cap) {
+            a->wide[a->pos] = (uint16_t)c;
+        }
+        a->pos++;
+        return 1;
+    }
     if (c >= 0xD800u && c < 0xDC00u && i + 1 < n && cmd[i + 1] >= 0xDC00u && cmd[i + 1] < 0xE000u) {
         c = 0x10000u + ((c - 0xD800u) << 10) + (cmd[i + 1] - 0xDC00u);
         used = 2;
@@ -2051,12 +2143,14 @@ static size_t arg_unit(argsink *a, const uint16_t *cmd, size_t i, size_t n) {
     return used;
 }
 
-int vc_parse_cmdline(const uint16_t *cmd, size_t n, char *out, size_t cap, size_t *offsets, int max_args,
-                     size_t *bytes) {
+static int parse_cmdline(const uint16_t *cmd, size_t n, char *out, uint16_t *wide, int units, size_t cap,
+                         size_t *offsets, int max_args, size_t *bytes) {
     argsink a;
     size_t i = 0;
 
     a.out = out;
+    a.wide = wide;
+    a.units = units;
     a.cap = cap;
     a.pos = 0;
     a.offsets = offsets;
@@ -2142,4 +2236,14 @@ int vc_parse_cmdline(const uint16_t *cmd, size_t n, char *out, size_t cap, size_
         *bytes = a.pos;
     }
     return a.argc;
+}
+
+int vc_parse_cmdline(const uint16_t *cmd, size_t n, char *out, size_t cap, size_t *offsets, int max_args,
+                     size_t *bytes) {
+    return parse_cmdline(cmd, n, out, NULL, 0, cap, offsets, max_args, bytes);
+}
+
+int vc_parse_cmdline_w(const uint16_t *cmd, size_t n, uint16_t *out, size_t cap, size_t *offsets, int max_args,
+                       size_t *need) {
+    return parse_cmdline(cmd, n, NULL, out, 1, cap, offsets, max_args, need);
 }

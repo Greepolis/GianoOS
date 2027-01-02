@@ -1,0 +1,9 @@
+LIBRARY shlwapi.dll
+EXPORTS
+PathFindFileNameW
+StrCmpNIW
+StrCmpNW
+StrRStrIW
+StrStrIW
+StrStrW
+wnsprintfW

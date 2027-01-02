@@ -1957,3 +1957,54 @@ uint8_t SystemFunction036(void *buf, uint32_t len) {
                ? 0u
                : 1u;
 }
+
+/* Whether a text without a name for its encoding is UTF-16, which is what Notepad asks
+ * of a file it opens. `flags` comes in as the tests wanted and goes out as those that
+ * held. The tests are the documented ones; where "statistics" begins is a guess, as
+ * Microsoft does not say: here, low bytes that change four times as much as high ones. */
+#define TU_STATISTICS 0x0002
+#define TU_CONTROLS 0x0004
+#define TU_SIGNATURE 0x0008
+#define TU_REVERSE_STATISTICS 0x0020
+#define TU_REVERSE_CONTROLS 0x0040
+#define TU_REVERSE_SIGNATURE 0x0080
+#define TU_ILLEGAL 0x0100
+#define TU_ODD_LENGTH 0x0200
+#define TU_NULL_BYTES 0x1000
+
+static uint32_t step(uint32_t a, uint32_t b) { return a > b ? a - b : b - a; }
+
+static int is_control(uint32_t u) { return u == ' ' || u == '\t' || u == '\r' || u == '\n' || u == 0x3000u; }
+
+BOOL32 IsTextUnicode(const void *text, int size, int *flags) {
+    const uint8_t *const b = text;
+    uint32_t low = 0, high = 0, was = 0;
+    int i, held = 0;
+    const int units = size / 2;
+
+    for (i = 0; i < units; i++) {
+        const uint32_t l = b[2 * i], h = b[2 * i + 1], u = l | (h << 8), r = h | (l << 8);
+
+        if (i == 0) {
+            held |= u == 0xFEFFu ? TU_SIGNATURE : u == 0xFFFEu ? TU_REVERSE_SIGNATURE : 0;
+        } else {
+            low += step(l, was & 0xFFu);
+            high += step(h, was >> 8);
+            held |= u == 0xFFFEu ? TU_ILLEGAL : 0;
+        }
+        held |= u == 0 || u == 0xFFFFu || u == 0x0A0Du ? TU_ILLEGAL : 0;
+        held |= (l == 0) != (h == 0) ? TU_NULL_BYTES : 0;
+        held |= is_control(u) ? TU_CONTROLS : 0;
+        held |= is_control(r) ? TU_REVERSE_CONTROLS : 0;
+        was = u;
+    }
+    held |= low > 4u * high ? TU_STATISTICS : 0;
+    held |= high > 4u * low ? TU_REVERSE_STATISTICS : 0;
+    held |= units > 0 && (size & 1) ? TU_ODD_LENGTH : 0;
+    if (flags) {
+        *flags &= held;
+        held = *flags;
+    }
+    return !(held & (TU_REVERSE_STATISTICS | TU_REVERSE_CONTROLS | TU_REVERSE_SIGNATURE | TU_ILLEGAL | TU_ODD_LENGTH)) &&
+           (held & (TU_STATISTICS | TU_CONTROLS | TU_SIGNATURE | TU_NULL_BYTES));
+}

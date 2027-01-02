@@ -582,3 +582,8 @@ OpenJobObjectW
 QueryInformationJobObject
 SetInformationJobObject
 TerminateJobObject
+MulDiv
+SetPriorityClass
+GetThreadLocale
+DelayLoadFailureHook
+ResolveDelayLoadedAPI

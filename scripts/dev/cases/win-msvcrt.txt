@@ -68,7 +68,7 @@
 
 ### the exponent has two digits (msvcrt's has three)
 --- old
-    while (k < 3) {
+    while (k < least) {
 +++ new
     while (k < 2) {
 

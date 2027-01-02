@@ -204,3 +204,76 @@ int vibeos_shell32_main(uint64_t instance, uint32_t reason, void *reserved) {
     (void)reserved;
     return 1;
 }
+
+__declspec(dllimport) uint64_t LoadLibraryW(const uint16_t *name);
+__declspec(dllimport) void *GetProcAddress(uint64_t module, const char *name);
+__declspec(dllimport) int MultiByteToWideChar(uint32_t page, uint32_t flags, const char *s, int n, uint16_t *out, int cap);
+
+static uint32_t append(uint16_t *out, uint32_t at, uint32_t cap, const uint16_t *s, uint16_t stop) {
+    while (s && *s && *s != stop && at + 1u < cap) {
+        out[at++] = *s++;
+    }
+    out[at] = 0;
+    return at;
+}
+
+/* A program's About box. `app` may be "title#first line"; without the # it is both.
+ * user32 is asked for here and not imported: cmd.exe has this DLL and no window. */
+int ShellAboutW(uint64_t owner, const uint16_t *app, const uint16_t *other, uint64_t icon) {
+    static const uint16_t about[] = u"About ", system[] = u"\nGiano OS\n\n";
+    int (*box)(uint64_t, const uint16_t *, const uint16_t *, uint32_t);
+    uint16_t title[256], text[1024];
+    const uint16_t *line = app;
+    uint32_t n;
+
+    (void)icon;         /* a message box has no place for the program's own */
+    box = (int (*)(uint64_t, const uint16_t *, const uint16_t *, uint32_t))GetProcAddress(LoadLibraryW(u"user32.dll"),
+                                                                                         "MessageBoxW");
+    if (!app || !box) {
+        return 0;
+    }
+    while (*line && *line != '#') {
+        line++;
+    }
+    n = *line ? 0 : append(title, 0, 256u, about, 0);
+    (void)append(title, n, 256u, app, '#');
+    line = *line ? line + 1 : app;
+    n = append(text, 0, 1024u, line, 0);
+    n = append(text, n, 1024u, system, 0);
+    (void)append(text, n, 1024u, other, 0);
+    return box(owner, text, title, 0) != 0;
+}
+
+int ShellAboutA(uint64_t owner, const char *app, const char *other, uint64_t icon) {
+    uint16_t a[256], o[768];
+
+    if (!app || MultiByteToWideChar(0, 0, app, -1, a, 256) == 0 ||
+        (other && MultiByteToWideChar(0, 0, other, -1, o, 768) == 0)) {
+        return 0;
+    }
+    return ShellAboutW(owner, a, other ? o : 0, icon);
+}
+
+/* Nobody can drop a file on a window here: a program may say it takes them, and none
+ * comes. There is no tray either, and an icon for it is refused. */
+void DragAcceptFiles(uint64_t w, BOOL32 accept) {
+    (void)w;
+    (void)accept;
+}
+
+void DragFinish(uint64_t drop) { (void)drop; }
+
+uint32_t DragQueryFileW(uint64_t drop, uint32_t which, uint16_t *name, uint32_t cap) {
+    (void)drop;
+    (void)which;
+    if (name && cap) {
+        name[0] = 0;
+    }
+    return 0;
+}
+
+BOOL32 Shell_NotifyIconW(uint32_t what, void *icon) {
+    (void)what;
+    (void)icon;
+    return 0;
+}

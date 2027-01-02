@@ -385,6 +385,13 @@ if(VIBEOS_BUILD_TESTS)
             target_link_libraries(vibeos_${t}_tests PRIVATE Threads::Threads)
             add_test(NAME vibeos-${t}-host COMMAND vibeos_${t}_tests)
         endforeach()
+        # comctl32's subclassing, over a user32 of one window.
+        add_executable(vibeos_subclass_tests tests/win/subclass_tests.c)
+        target_include_directories(vibeos_subclass_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/user/win/include)
+        target_compile_options(vibeos_subclass_tests PRIVATE -Wall -Werror)
+        set_source_files_properties(tests/win/subclass_tests.c PROPERTIES OBJECT_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/user/win/comctl32/comctl32.c")
+        add_test(NAME vibeos-subclass-host COMMAND vibeos_subclass_tests)
         # And its controls and dialogs, which are drawn with the DLL's own gdi32.
         add_executable(vibeos_dialog_tests tests/win/dialog_tests.c user/win/user32/window.c user/win/user32/paint.c
             user/win/user32/controls.c user/win/user32/scroll.c user/win/user32/caret.c user/win/user32/edit.c user/win/user32/list.c user/win/user32/combo.c user/win/user32/menu.c user/win/user32/menuloop.c user/win/user32/clip.c user/win/user32/hook.c user/win/user32/misc.c user/win/user32/icon.c user/win/user32/system.c user/win/user32/dialog.c user/win/kernel32/con_input.c user/win/gdi32/gdi32.c
@@ -1524,14 +1531,37 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
                     -e vibeos_msvcrt_entry -Wl,--image-base=0x8004000000
                     -L${VIBEOS_WIN_DIR} -lntdll
             DEPENDS "${VIBEOS_WIN_SRC}/msvcrt/msvcrt.c" "${VIBEOS_WIN_SRC}/msvcrt/crt_core.c"
+                    "${VIBEOS_WIN_SRC}/msvcrt/crt_scan.h"
                     "${VIBEOS_WIN_SRC}/msvcrt/crt_core.h" "${VIBEOS_WIN_SRC}/msvcrt/crt_file.h"
                     "${VIBEOS_WIN_SRC}/msvcrt/layout_check.c" "${VIBEOS_WIN_SRC}/msvcrt/msvcrt.def"
                     "${VIBEOS_WIN_SRC}/include/vibeos_ntdll.h" "${VIBEOS_WIN_DIR}/libntdll.a"
             COMMENT "Building our msvcrt.dll with mingw-w64"
             VERBATIM
         )
+        # ucrtbase.dll: the same runtime as programs since 2015 import it, over the
+        # same two sources. --dynamicbase for the directory of its thread storage.
+        add_custom_command(
+            OUTPUT "${VIBEOS_WIN_DIR}/ucrtbase.dll" "${VIBEOS_WIN_DIR}/libvibeos_ucrtbase.a"
+            COMMAND "${VIBEOS_MINGW_GCC}" ${VIBEOS_WIN_FLAGS}
+                    -fno-tree-loop-distribute-patterns -fno-math-errno -shared
+                    -o "${VIBEOS_WIN_DIR}/ucrtbase.dll"
+                    "${VIBEOS_WIN_SRC}/ucrtbase/ucrtbase.c"
+                    "${VIBEOS_WIN_SRC}/msvcrt/msvcrt.c" "${VIBEOS_WIN_SRC}/msvcrt/crt_core.c"
+                    "${VIBEOS_WIN_SRC}/ucrtbase/ucrtbase.def"
+                    -e vibeos_msvcrt_entry -Wl,--image-base=0x800B000000 -Wl,--dynamicbase
+                    -Wl,--out-implib=${VIBEOS_WIN_DIR}/libvibeos_ucrtbase.a
+                    -L${VIBEOS_WIN_DIR} -lntdll
+            DEPENDS "${VIBEOS_WIN_SRC}/ucrtbase/ucrtbase.c" "${VIBEOS_WIN_SRC}/ucrtbase/ucrtbase.def"
+                    "${VIBEOS_WIN_SRC}/msvcrt/msvcrt.c" "${VIBEOS_WIN_SRC}/msvcrt/crt_core.c"
+                    "${VIBEOS_WIN_SRC}/msvcrt/crt_scan.h"
+                    "${VIBEOS_WIN_SRC}/msvcrt/crt_core.h" "${VIBEOS_WIN_SRC}/msvcrt/crt_file.h"
+                    "${VIBEOS_WIN_SRC}/include/vibeos_ntdll.h" "${VIBEOS_WIN_DIR}/libntdll.a"
+            COMMENT "Building our ucrtbase.dll with mingw-w64"
+            VERBATIM
+        )
         add_custom_command(
             OUTPUT "${VIBEOS_WIN_DIR}/hello.exe"
+
             COMMAND "${VIBEOS_MINGW_GCC}" ${VIBEOS_WIN_FLAGS}
                     -o "${VIBEOS_WIN_DIR}/hello.exe" "${VIBEOS_WIN_SRC}/hello/hello.c"
                     -L${VIBEOS_WIN_DIR} -lntdll -l:libkernel32.a -l:libmsvcrt.a -l:libvibeos_advapi32.a
@@ -1626,7 +1656,10 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
         # source. Each is a small DLL against our ntdll alone.
         foreach(VIBEOS_SMALL "api-ms-win-core-synch-l1-2-0|apiset/synch.c|apiset/synch.def|vibeos_synch_main"
                              "bcrypt|bcrypt/bcrypt.c|bcrypt/bcrypt.def|vibeos_bcrypt_main"
-                             "bcryptprimitives|bcrypt/bcrypt.c|bcrypt/bcryptprimitives.def|vibeos_bcrypt_main")
+                             "bcryptprimitives|bcrypt/bcrypt.c|bcrypt/bcryptprimitives.def|vibeos_bcrypt_main"
+                             "comctl32|comctl32/comctl32.c|comctl32/comctl32.def|vibeos_comctl32_main"
+                             "comdlg32|comdlg32/comdlg32.c|comdlg32/comdlg32.def|vibeos_comdlg32_main"
+                             "shlwapi|shlwapi/shlwapi.c|shlwapi/shlwapi.def|vibeos_shlwapi_main")
             string(REPLACE "|" ";" VIBEOS_SMALL_F "${VIBEOS_SMALL}")
             list(GET VIBEOS_SMALL_F 0 VIBEOS_SMALL_NAME)
             list(GET VIBEOS_SMALL_F 1 VIBEOS_SMALL_SRC)
@@ -1638,7 +1671,7 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
                         -o "${VIBEOS_WIN_DIR}/${VIBEOS_SMALL_NAME}.dll"
                         "${VIBEOS_WIN_SRC}/${VIBEOS_SMALL_SRC}" "${VIBEOS_WIN_SRC}/${VIBEOS_SMALL_DEF}"
                         -e ${VIBEOS_SMALL_ENTRY} -Wl,--dynamicbase
-                        -L${VIBEOS_WIN_DIR} -lntdll
+                        -L${VIBEOS_WIN_DIR} -lntdll -l:libkernel32.a -l:libmsvcrt.a -l:libuser32.a
                 DEPENDS "${VIBEOS_WIN_SRC}/${VIBEOS_SMALL_SRC}" "${VIBEOS_WIN_SRC}/${VIBEOS_SMALL_DEF}"
                         "${VIBEOS_WIN_SRC}/include/vibeos_ntdll.h" "${VIBEOS_WIN_DIR}/libntdll.a"
                 COMMENT "Building our ${VIBEOS_SMALL_NAME}.dll with mingw-w64"
@@ -1716,6 +1749,8 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
         add_custom_target(vibeos_win ALL
             DEPENDS "${VIBEOS_WIN_DIR}/shell32.dll"
                     "${VIBEOS_WIN_DIR}/ntdll.dll" "${VIBEOS_WIN_DIR}/msvcrt.dll"
+                    "${VIBEOS_WIN_DIR}/ucrtbase.dll" "${VIBEOS_WIN_DIR}/comctl32.dll"
+                    "${VIBEOS_WIN_DIR}/comdlg32.dll" "${VIBEOS_WIN_DIR}/shlwapi.dll"
                     "${VIBEOS_WIN_DIR}/hello.exe" "${VIBEOS_WIN_DIR}/stubcall.exe"
                     "${VIBEOS_WIN_DIR}/desk.exe"
                     "${VIBEOS_WIN_DIR}/tlsdll.dll" "${VIBEOS_WIN_DIR}/winver.exe"
@@ -1742,6 +1777,11 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
                 COMMAND ${Python3_EXECUTABLE}
                         ${CMAKE_CURRENT_SOURCE_DIR}/scripts/dev/check-msvcrt-exports.py
                         "${VIBEOS_WIN_DIR}/msvcrt.dll" "${VIBEOS_WIN_SRC}/msvcrt/msvcrt.def"
+                        "${VIBEOS_MINGW_OBJDUMP_WIN}")
+            add_test(NAME vibeos-ucrtbase-exports
+                COMMAND ${Python3_EXECUTABLE}
+                        ${CMAKE_CURRENT_SOURCE_DIR}/scripts/dev/check-msvcrt-exports.py
+                        "${VIBEOS_WIN_DIR}/ucrtbase.dll" "${VIBEOS_WIN_SRC}/ucrtbase/ucrtbase.def"
                         "${VIBEOS_MINGW_OBJDUMP_WIN}")
             add_test(NAME vibeos-kernel32-exports
                 COMMAND ${Python3_EXECUTABLE}

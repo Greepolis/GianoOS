@@ -134,5 +134,7 @@ void vibeos_rtl_random_reset(void);
  * returns the characters written, never more than cap - 1, and always NUL-ends a
  * buffer of at least one byte. */
 size_t vibeos_rtl_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap);
+/* Exported, and not in vibeos_ntdll.h: msvcrt.dll, which includes that, has its own. */
+RTL_API int _vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap);
 
 #endif

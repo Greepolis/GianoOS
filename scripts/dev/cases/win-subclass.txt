@@ -1,0 +1,36 @@
+# comctl32's window subclassing, broken; caught by the host test vibeos-subclass-host.
+#
+# Target source: user/win/comctl32/comctl32.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-window.sh subclass" python3 scripts/dev/sabotage.py user/win/comctl32/comctl32.c scripts/dev/cases/win-subclass.txt
+
+### one taken off while a message is on its way is still asked
+--- old
+        if (way->next == e) {
++++ new
+        if (0 && way->next == e) {
+
+### the same procedure and number is added a second time
+--- old
+    if (e) {
+        e->ref = ref;
+        return 1;
+    }
++++ new
+
+### passing on twice reaches one further the second time
+--- old
+    c->ways = &way;
+    r = ask(c, way.next, w, m, wp, lp);
++++ new
+    r = ask(c, way.next, w, m, wp, lp);
+
+### a window's end leaves the chain behind
+--- old
+    c->gone |= m == WM_NCDESTROY;
++++ new
+
+### a procedure set after ours is thrown away
+--- old
+        if (GetWindowLongPtrW(w, GWLP_WNDPROC) != (int64_t)(uintptr_t)chain_proc) {
++++ new
+        if (0) {

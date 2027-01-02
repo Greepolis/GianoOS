@@ -12,7 +12,6 @@
  * the way a runtime with nothing behind it would:
  *  - files only as _wfopen's read-only text streams (docs/shell/s6.md): fopen
  *    fails and fgets finds nothing;
- *  - no environment block: getenv finds nothing, envp is empty;
  *  - no second thread (W5): the heap, strtok's position and the generator's
  *    seed are plain statics. Each of them is a decision to revisit with the
  *    thread, not a property: the heap says so in crt_core.h. */
@@ -429,15 +428,85 @@ __attribute__((noreturn)) void exit(int code) {
     }
 }
 
-/* No environment block yet: the kernel passes none, so there is nothing to find. */
+/* The process's environment as it was the first time anybody asked, as an array of
+ * NAME=value: wide, and as UTF-8 as the arguments are. Names that start with '=' are
+ * cmd's own notes of each drive's directory and a program's start never shows them.
+ * It used to be empty, from before the kernel passed a block. */
+wchar16 **vibeos_crt_wenviron(void) {
+    static wchar16 **made;
+    uint64_t peb = vibeos_nt_rd64(vibeos_nt_teb() + VIBEOS_TEB_PEB);
+    const wchar16 *block = (const wchar16 *)(uintptr_t)vibeos_nt_rd64(
+        vibeos_nt_rd64(peb + VIBEOS_PEB_PROCESS_PARAMS) + VIBEOS_RUPP_ENVIRONMENT);
+    const wchar16 *e;
+    size_t units = 0, count = 0;
+    wchar16 **v, *data;
+
+    if (made) {
+        return made;
+    }
+    for (e = block; e && *e; e += vc_wcslen(e) + 1u) {
+        count++;
+        units += vc_wcslen(e) + 1u;
+    }
+    v = malloc((count + 1u) * sizeof(*v) + units * sizeof(wchar16));
+    if (!v) {
+        return NULL;
+    }
+    data = (wchar16 *)(v + count + 1u);
+    for (e = block, count = 0; e && *e; e += vc_wcslen(e) + 1u) {
+        if (*e != '=') {
+            v[count++] = vc_wcscpy(data, e);
+            data += vc_wcslen(e) + 1u;
+        }
+    }
+    v[count] = NULL;
+    made = v;
+    return v;
+}
+
+char **vibeos_crt_environ(void) {
+    static char **made;
+    wchar16 **w = vibeos_crt_wenviron();
+    size_t count = 0, bytes = 0, at = 0;
+    char **v;
+
+    if (made || !w) {
+        return made;
+    }
+    for (; w[count]; count++) {
+        bytes += 3u * vc_wcslen(w[count]) + 1u;     /* UTF-8 is never longer */
+    }
+    v = malloc((count + 1u) * sizeof(*v) + bytes);
+    if (!v) {
+        return NULL;
+    }
+    for (count = 0; w[count]; count++) {
+        v[count] = (char *)(v) + at;    /* placed below, past the array */
+        at += vc_utf8_from_wide(NULL, w[count]) + 1u;
+    }
+    for (at = 0; at < count; at++) {
+        v[at] += (count + 1u) * sizeof(*v);
+        (void)vc_utf8_from_wide(v[at], w[at]);
+    }
+    v[count] = NULL;
+    made = v;
+    return v;
+}
+
 char *getenv(const char *name) {
-    (void)name;
+    char **e = vibeos_crt_environ();
+    size_t n = name ? vc_strlen(name) : 0;
+
+    for (; n && e && *e; e++) {
+        if (vc_strnicmp(*e, name, n) == 0 && (*e)[n] == '=') {
+            return *e + n + 1;
+        }
+    }
     return NULL;
 }
 
-static char *g_envp[1] = {NULL};
-
-int __getmainargs(int *argc, char ***argv, char ***envp, int expand_wildcards, void *startinfo) {
+/* The command line as arguments, in one block: NULL if there is no memory. */
+char **vibeos_crt_argv(int *argc) {
     uint64_t peb = vibeos_nt_rd64(vibeos_nt_teb() + VIBEOS_TEB_PEB);
     uint64_t params = vibeos_nt_rd64(peb + VIBEOS_PEB_PROCESS_PARAMS);
     uint64_t cl = params + VIBEOS_RUPP_COMMAND_LINE;
@@ -448,12 +517,10 @@ int __getmainargs(int *argc, char ***argv, char ***envp, int expand_wildcards, v
     char **v;
     char *data;
 
-    (void)expand_wildcards;     /* no globbing: there is no filesystem to expand against */
-    (void)startinfo;
     n = vc_parse_cmdline(text, units, NULL, 0, NULL, 0, &bytes);
     v = malloc((size_t)(n + 1) * sizeof(char *) + bytes);
     if (!v) {
-        return -1;
+        return NULL;
     }
     data = (char *)(v + n + 1);
     /* The offsets go into the array that will hold the pointers, then become
@@ -464,9 +531,15 @@ int __getmainargs(int *argc, char ***argv, char ***envp, int expand_wildcards, v
     }
     v[n] = NULL;
     *argc = n;
-    *argv = v;
-    *envp = g_envp;
-    return 0;
+    return v;
+}
+
+int __getmainargs(int *argc, char ***argv, char ***envp, int expand_wildcards, void *startinfo) {
+    (void)expand_wildcards;     /* answered as if it had not been asked */
+    (void)startinfo;
+    *argv = vibeos_crt_argv(argc);
+    *envp = vibeos_crt_environ();
+    return *argv && *envp ? 0 : -1;
 }
 
 static void err_printf(const char *fmt, ...) {

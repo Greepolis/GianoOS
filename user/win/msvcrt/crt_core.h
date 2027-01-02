@@ -147,7 +147,40 @@ int vc_vsnprintf(char *buf, size_t count, const char *fmt, va_list ap);
 int vc_vsnwprintf(uint16_t *buf, size_t count, const uint16_t *fmt, va_list ap);
 int vc_vsprintf(char *buf, const char *fmt, va_list ap);
 
+/* ---- ucrtbase.dll's way of the same -------------------------------------- */
+
+/* The options its __stdio_common_ functions take (corecrt_stdio_config.h), and one of
+ * ours above them: numbers and names as ucrtbase writes them, not msvcrt. */
+#define VC_PRINT_LEGACY_NUL  0x01u
+#define VC_PRINT_STANDARD    0x02u
+#define VC_PRINT_LEGACY_WIDE 0x04u
+#define VC_PRINT_EXP3        0x10u
+#define VC_PRINT_MODERN      0x100000000ull
+#define VC_SCAN_SECURE       0x01u
+#define VC_SCAN_LEGACY_WIDE  0x02u
+
+size_t vc_stdio_format(vc_sink *s, uint64_t opt, const void *fmt, int fmt_wide, va_list ap);
+int vc_stdio_vsprintf(uint64_t opt, char *buf, size_t cap, const char *fmt, va_list ap);
+int vc_stdio_vswprintf(uint64_t opt, uint16_t *buf, size_t cap, const uint16_t *fmt, va_list ap);
+int vc_stdio_vsscanf(unsigned opt, const char *s, size_t n, const char *fmt, va_list ap);
+int vc_stdio_vswscanf(unsigned opt, const uint16_t *s, size_t n, const uint16_t *fmt, va_list ap);
+
+/* `s` as UTF-8 with its NUL into `out`, if not null: the bytes, the NUL not counted. */
+size_t vc_utf8_from_wide(char *out, const uint16_t *s);
+char *vc_strpbrk(const char *s, const char *accept);
+void *vc_bsearch(const void *key, const void *base, size_t n, size_t size,
+                 int (*cmp)(const void *, const void *));
+double vc_wcstod(const uint16_t *s, uint16_t **end);
+uint64_t vc_wcstoui64(const uint16_t *s, uint16_t **end, int base);
+uint16_t *vc_ui64tow(uint64_t v, uint16_t *out, int base);
+int vc_isw(uint16_t c, uint16_t mask);
+const char *vc_strerror(int e);
+double vc_sin(double x);
+double vc_cos(double x);
+double vc_log10(double x);
+
 /* sscanf; returns the conversions stored, or -1 if the input ended first. */
+
 int vc_vsscanf(const char *s, const char *fmt, va_list ap);
 
 /* ---- the command line ---------------------------------------------------- */
@@ -158,5 +191,8 @@ int vc_vsscanf(const char *s, const char *fmt, va_list ap);
  * argc, and the bytes needed through `bytes`. Always at least one argument. */
 int vc_parse_cmdline(const uint16_t *cmd, size_t units, char *out, size_t cap, size_t *offsets,
                      int max_args, size_t *bytes);
+/* The same as UTF-16, and the sizes in its units. */
+int vc_parse_cmdline_w(const uint16_t *cmd, size_t units, uint16_t *out, size_t cap, size_t *offsets,
+                       int max_args, size_t *need);
 
 #endif

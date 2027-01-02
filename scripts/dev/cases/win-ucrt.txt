@@ -1,0 +1,56 @@
+# What ucrtbase.dll has beyond msvcrt.dll, in the core they share
+# (user/win/msvcrt/crt_core.c), caught by tests/win/msvcrt_tests.c on the host. The
+# scanner's cases are in win-ucrt-scan.txt: it is a file of its own.
+#
+# Target source: user/win/msvcrt/crt_core.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-msvcrt.sh build-msvcrt" python3 scripts/dev/sabotage.py user/win/msvcrt/crt_core.c scripts/dev/cases/win-ucrt.txt build-msvcrt
+
+### a cut text answers its whole length whatever the caller asked for
+--- old
+    return n < cap || (opt & VC_PRINT_STANDARD) ? (int)n : -2;
++++ new
+    return (int)n;
+
+### _vsnprintf's way ends a text that fills the buffer, and writes past it
+--- old
+        if ((opt & VC_PRINT_LEGACY_NUL) && n == cap) {
+            return (int)n;
+        }
++++ new
+
+### %s in a wide function is wide without Microsoft's option
+--- old
+    const int own = fw && !((opt & VC_PRINT_MODERN) && !(opt & VC_PRINT_LEGACY_WIDE));
++++ new
+    const int own = fw;
+
+### an exponent keeps msvcrt's three digits
+--- old
+modern && !(f->opt & VC_PRINT_EXP3) ? 2 : 3);
++++ new
+3);
+
+### infinity keeps msvcrt's name
+--- old
+    if (modern && ((x.u >> 52) & 0x7FFu) == 0x7FFu) {
++++ new
+    if (0 && ((x.u >> 52) & 0x7FFu) == 0x7FFu) {
+
+### sine and cosine change places
+--- old
+    if (cosine) {
++++ new
+    if (!cosine) {
+
+### a wide argument's surrogate pair becomes one replacement character
+--- old
+    if (a->units) {         /* as it came, a lone surrogate too */
++++ new
+    if (a->units && cmd[i] < 0xD800u) {
+
+### bsearch looks at the wrong half
+--- old
+            b = mid + size;
+            n--;
++++ new
+            n--;

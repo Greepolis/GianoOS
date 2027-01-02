@@ -811,3 +811,19 @@ int32_t RtlCompareUnicodeString(
     if (srw_swap(lock, &one, 0u)) {
 +++ new
     if (0) {
+
+# ==== printf.c, the one programs import ====
+
+### _vsnprintf says a cut text fitted
+--- old
+    return o.want <= cap ? (int)o.want : -1;
++++ new
+    return (int)o.len;
+
+### _vsnprintf ends a text that fills the buffer, and writes past it
+--- old
+    if (o.want < cap) {
+        buf[o.want] = 0;
+    }
++++ new
+    buf[o.len] = 0;

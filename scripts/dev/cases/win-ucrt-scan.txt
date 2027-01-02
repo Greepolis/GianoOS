@@ -1,0 +1,23 @@
+# The scanner sscanf and swscanf share (user/win/msvcrt/crt_scan.h), caught by
+# tests/win/msvcrt_tests.c on the host.
+#
+# Target source: user/win/msvcrt/crt_scan.h
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-msvcrt.sh build-msvcrt" python3 scripts/dev/sabotage.py user/win/msvcrt/crt_scan.h scripts/dev/cases/win-ucrt-scan.txt build-msvcrt
+
+### the length of the input is not its end
+--- old
+\#define AT(p) ((end && (p) >= end) ? 0u : (unsigned)(p)[0])
++++ new
+\#define AT(p) ((unsigned)(p)[0])
+
+### a secure scan writes past the room it was given
+--- old
+if (dst && (long)(need) > room)
++++ new
+if (0 && dst && (long)(need) > room)
+
+### %s in the wide scanner is wide whatever the option
+--- old
+(SCAN_WIDE && !hcount && (opt & VC_SCAN_LEGACY_WIDE))
++++ new
+(SCAN_WIDE && !hcount)

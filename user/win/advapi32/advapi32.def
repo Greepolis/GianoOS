@@ -75,3 +75,4 @@ GetFileSecurityW
 GetSecurityDescriptorOwner
 LookupAccountSidW
 SystemFunction036
+IsTextUnicode

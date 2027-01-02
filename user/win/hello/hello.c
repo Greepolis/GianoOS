@@ -1364,6 +1364,122 @@ static const char *program_check(void) {
     return 0;
 }
 
+/* ucrtbase.dll, as a program since 2015 starts with it: its arguments and environment
+ * asked for in pieces, an errno of each thread's own, and printf with its options. */
+static int *(*g_ucrt_errno)(void);
+
+static uint32_t ucrt_errno_routine(void *unused) {
+    int *mine = g_ucrt_errno();
+    const int was = *mine;
+
+    (void)unused;
+    *mine = 5;
+    return was == 0 && *g_ucrt_errno() == 5 ? 0u : 1u;
+}
+
+static int ucrt_format(int (*vs)(uint64_t, char *, uint64_t, const char *, void *, va_list), uint64_t opt,
+                       char *out, uint64_t cap, const char *fmt, ...) {
+    va_list ap;
+    int r;
+
+    va_start(ap, fmt);
+    r = vs(opt, out, cap, fmt, 0, ap);
+    va_end(ap);
+    return r;
+}
+
+/* The small calls Wine's programs make. What is wanted here is what Wine's own DLLs
+ * answered (2027-01-02). */
+static const char *small_check(void) {
+    static const int32_t sums[][4] = { { 1, 1, 2, 1 },         { -1, 1, 2, -1 },  { -3, 1, 2, -2 }, { 7, 3, 0, -1 },
+                                       { 0x7FFFFFFF, 2, 1, -1 }, { 100, 96, 72, 133 }, { 5, -3, 2, -8 }, { -5, -3, -2, -8 } };
+    static const uint16_t h[] = u"abAbab", path[] = u"C:\\a\\b.txt", folder[] = u"C:\\a\\";
+    const uint64_t dll = LoadLibraryA("shlwapi.dll"), adv = LoadLibraryA("advapi32.dll");
+    int32_t (*muldiv)(int32_t, int32_t, int32_t) = (void *)GetProcAddress(LoadLibraryA("kernel32.dll"), "MulDiv");
+    const uint16_t *(*name)(const uint16_t *) = (void *)GetProcAddress(dll, "PathFindFileNameW");
+    const uint16_t *(*find)(const uint16_t *, const uint16_t *) = (void *)GetProcAddress(dll, "StrStrIW");
+    const uint16_t *(*last)(const uint16_t *, const uint16_t *, const uint16_t *) =
+        (void *)GetProcAddress(dll, "StrRStrIW");
+    int (*order)(const uint16_t *, const uint16_t *, int) = (void *)GetProcAddress(dll, "StrCmpNW");
+    int (*print)(uint16_t *, int, const uint16_t *, ...) = (void *)GetProcAddress(dll, "wnsprintfW");
+    int32_t (*unicode)(const void *, int, int32_t *) = (void *)GetProcAddress(adv, "IsTextUnicode");
+    uint16_t out[6] = { '#', '#', '#', '#', '#', '#' };
+    uint32_t i;
+
+    if (!muldiv || !name || !find || !last || !order || !print || !unicode) {
+        return "NT_HELLO_FAIL small_load\n";
+    }
+    for (i = 0; i < sizeof(sums) / sizeof(sums[0]); i++) {
+        if (muldiv(sums[i][0], sums[i][1], sums[i][2]) != sums[i][3]) {
+            return "NT_HELLO_FAIL small_muldiv\n";
+        }
+    }
+    if (name(path) != path + 5 || name(folder) != folder + 3 || find(h, u"BA") != h + 1 || find(h, u"") ||
+        last(h, 0, u"AB") != h + 4 || last(h, h + 1, u"ab") != h || order(u"Abc", u"abc", 3) != 1 ||
+        order(u"abX", u"abY", 2) != 0) {
+        return "NT_HELLO_FAIL small_strings\n";
+    }
+    if (print(out, 5, u"%s-%d", u"abc", 12) != -1 || out[3] != '-' || out[4] != 0 || out[5] != '#') {
+        return "NT_HELLO_FAIL small_print\n";
+    }
+    if (unicode("hello world\r\n", 13, 0) || !unicode(u"hello world\r\n", 26, 0) || !unicode("\xFF\xFEh\0i", 6, 0) ||
+        unicode("\xFE\xFF\0h\0i", 6, 0) || unicode("a", 1, 0)) {
+        return "NT_HELLO_FAIL small_unicode\n";
+    }
+    return 0;
+}
+
+static const char *ucrt_check(void) {
+    int (*vs)(uint64_t, char *, uint64_t, const char *, void *, va_list);
+    int (*configure)(int), (*environment)(void), *(*argc)(void);
+    uint16_t ***(*argv)(void), **(*wide_environment)(void);
+    char *(*get)(const char *);
+    char out[16], path[16];
+    const char *mine;
+    uint64_t dll = LoadLibraryA("ucrtbase.dll"), th;
+    uint32_t code = 9u, i, n;
+
+    vs = (void *)GetProcAddress(dll, "__stdio_common_vsprintf");
+    configure = (void *)GetProcAddress(dll, "_configure_wide_argv");
+    environment = (void *)GetProcAddress(dll, "_initialize_wide_environment");
+    wide_environment = (void *)GetProcAddress(dll, "_get_initial_wide_environment");
+    argc = (void *)GetProcAddress(dll, "__p___argc");
+    argv = (void *)GetProcAddress(dll, "__p___wargv");
+    get = (void *)GetProcAddress(dll, "getenv");
+    g_ucrt_errno = (void *)GetProcAddress(dll, "_errno");
+    if (!dll || !vs || !configure || !environment || !wide_environment || !argc || !argv || !get || !g_ucrt_errno) {
+        return "NT_HELLO_FAIL ucrt_load\n";
+    }
+    if (ucrt_format(vs, 2u, out, 4u, "%s-%d", "ab", 12) != 5 || out[0] != 'a' || out[2] != '-' || out[3] != 0 ||
+        ucrt_format(vs, 0, out, 16u, "%g", 1e-7) != 5 || out[4] != '7') {
+        return "NT_HELLO_FAIL ucrt_printf\n";
+    }
+    if (configure(1) != 0 || *argc() < 1 || !*argv() || !(*argv())[0] || !(*argv())[0][0] || (*argv())[*argc()]) {
+        return "NT_HELLO_FAIL ucrt_arguments\n";
+    }
+    /* Put there before the runtime is first asked, which is when it looks. */
+    if (!SetEnvironmentVariableA("UcrtTold", "x = y")) {
+        return "NT_HELLO_FAIL ucrt_environment_set\n";
+    }
+    n = GetEnvironmentVariableA("UcrtTold", path, sizeof path);
+    mine = get("ucrttold");     /* the name's case is nobody's */
+    if (environment() != 0 || !wide_environment() || n != 5u || !mine || get("UcrtTol") || get("")) {
+        return "NT_HELLO_FAIL ucrt_environment\n";
+    }
+    for (i = 0; i <= n; i++) {
+        if (mine[i] != path[i]) {
+            return "NT_HELLO_FAIL ucrt_environment_value\n";
+        }
+    }
+    *g_ucrt_errno() = 3;
+    th = CreateThread(0, 0, (void *)ucrt_errno_routine, 0, 0, 0);
+    if (!th || WaitForSingleObject(th, 0xFFFFFFFFu) != 0u || !GetExitCodeThread(th, &code) || code != 0u ||
+        !CloseHandle(th) || *g_ucrt_errno() != 3 || !SetEnvironmentVariableA("UcrtTold", 0)) {
+        return "NT_HELLO_FAIL ucrt_errno\n";
+    }
+    return 0;
+}
+
 /* A DLL by its own path: that file, once, under that name, beside the one of
  * system32 it is a copy of; what is no image, or not there, says which. */
 static const char *library_check(void) {
@@ -1399,6 +1515,8 @@ static const char *library_check(void) {
     (void)DeleteFileA(here);   /* mapped, and stays so: whether it goes is not asked here */
     why = program_check();
     why = why ? why : job_check();
+    why = why ? why : ucrt_check();
+    why = why ? why : small_check();
     return why ? why : dll_tls_check();
 }
 

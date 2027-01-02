@@ -14,22 +14,23 @@
  * *) are honoured. A wide string is narrowed to the output's bytes: Latin-1
  * passes through and anything above U+00FF becomes '?'.
  *
- * The output is NUL-terminated and cut at the buffer's end; the function does not
- * report what a longer buffer would have held, because DbgPrint truncates and
- * moves on. */
+ * vibeos_rtl_vsnprintf ends the text and cuts it at the buffer's end, as DbgPrint
+ * does; _vsnprintf is what programs import, and its short buffer answers -1. */
 
 #include "rtl_internal.h"
 
 typedef struct {
     char  *buf;
-    size_t cap;      /* bytes, the NUL included */
+    size_t cap;      /* bytes, without a NUL */
     size_t len;      /* bytes stored so far */
+    size_t want;     /* and what a buffer without end would hold */
 } out_t;
 
 static void put(out_t *o, char c) {
-    if (o->len + 1u < o->cap) {
+    if (o->len < o->cap) {
         o->buf[o->len++] = c;
     }
+    o->want++;
 }
 
 static void pad(out_t *o, char c, long n) {
@@ -63,15 +64,13 @@ static void field(out_t *o, const char *prefix, size_t plen, const char *body, s
 
 static char narrow(vibeos_wchar_t w) { return w < 0x100 ? (char)w : '?'; }
 
-size_t vibeos_rtl_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
+static out_t format(char *buf, size_t cap, const char *fmt, va_list ap) {
     out_t o;
 
     o.buf = buf;
     o.cap = cap;
     o.len = 0;
-    if (cap == 0) {
-        return 0;
-    }
+    o.want = 0;
     while (*fmt) {
         int left = 0, plus = 0, space = 0, alt = 0, zero = 0;
         long width = 0, prec = -1;
@@ -267,6 +266,30 @@ size_t vibeos_rtl_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) 
             break;
         }
     }
-    o.buf[o.len] = 0;
+    return o;
+}
+
+size_t vibeos_rtl_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
+    out_t o;
+
+    if (cap == 0) {
+        return 0;
+    }
+    o = format(buf, cap - 1u, fmt, ap);
+    buf[o.len] = 0;
     return o.len;
 }
+
+/* No NUL when the text fills the buffer exactly, and -1 when it is longer. */
+int _vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
+    const out_t o = format(buf, buf ? cap : 0, fmt, ap);
+
+    if (!buf) {
+        return (int)o.want;
+    }
+    if (o.want < cap) {
+        buf[o.want] = 0;
+    }
+    return o.want <= cap ? (int)o.want : -1;
+}
+

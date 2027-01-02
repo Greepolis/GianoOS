@@ -1273,8 +1273,203 @@ static void test_wtext(uint64_t seed) {
     }
 }
 
+/* ---- ucrtbase.dll's own --------------------------------------------------- */
+
+/* Every expected value here without another source is what Wine 9's ucrtbase.dll
+ * answered to the same call (2027-01-02): the options are Microsoft's, and no two of
+ * them treat a short buffer alike. */
+static int stdio_a(uint64_t opt, char *out, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    int r;
+
+    memset(out, '#', 48);
+    va_start(ap, fmt);
+    r = vc_stdio_vsprintf(opt | VC_PRINT_MODERN, out, cap, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+static void ascii16(uint16_t *d, const char *s) {
+    do {
+        *d++ = (uint8_t)*s;
+    } while (*s++);
+}
+
+/* The wide one, its format and its answer given as ASCII. */
+static const char *stdio_w(uint64_t opt, int *r, const char *fmt, ...) {
+    static char narrow[64];
+    uint16_t f[64], out[64];
+    va_list ap;
+    int i;
+
+    ascii16(f, fmt);
+    va_start(ap, fmt);
+    *r = vc_stdio_vswprintf(opt | VC_PRINT_MODERN, out, 64, f, ap);
+    va_end(ap);
+    for (i = 0; i < 63 && out[i]; i++) {
+        narrow[i] = out[i] < 0x80 ? (char)out[i] : '?';
+    }
+    narrow[i] = 0;
+    return narrow;
+}
+
+static void test_ucrt_buffers(void) {
+    /* options, room, answer, and the first four characters; '~' is the NUL */
+    static const struct { int opt, cap, r; const char *out; } t[] = {
+        {0, 8, 3, "abc~"}, {0, 3, -2, "ab~#"}, {0, 2, -2, "a~##"}, {0, 0, -1, "####"}, {0, 4, 3, "abc~"},
+        {1, 8, 3, "abc~"}, {1, 3, 3, "abc#"}, {1, 2, -1, "ab##"}, {1, 0, -1, "####"},
+        {2, 8, 3, "abc~"}, {2, 3, 3, "ab~#"}, {2, 2, 3, "a~##"}, {2, 0, 3, "####"}, {2, 4, 3, "abc~"},
+        {3, 3, 3, "abc#"}, {3, 2, -1, "ab##"}, {3, 0, -1, "####"},
+    };
+    size_t i, k;
+    char out[48];
+
+    for (i = 0; i < sizeof t / sizeof t[0]; i++) {
+        int r = stdio_a((uint64_t)t[i].opt, out, (size_t)t[i].cap, "%s", "abc");
+
+        for (k = 0; k < 4; k++) {
+            if (!out[k]) out[k] = '~';
+        }
+        CHECK(r == t[i].r && memcmp(out, t[i].out, 4) == 0, "option %d room %d gave %d %.4s, wanted %d %s",
+              t[i].opt, t[i].cap, r, out, t[i].r, t[i].out);
+    }
+    CHECK(stdio_a(0, out, 8, "%d", 7) == 1, "a short one");
+}
+
+static void test_ucrt_words(void) {
+    static const uint16_t wi[] = {'w', 'i', 0}, wide[] = {'w', 'i', 'd', 'e', 0};
+    const double inf = INFINITY;
+    union { uint64_t u; double d; } ind = {.u = 0xFFF8000000000000ull};
+    char out[48];
+    int r;
+
+#define AEXPECT(opt, want, ...) do { (void)stdio_a(opt, out, 48, __VA_ARGS__); \
+        CHECK(strcmp(out, want) == 0, "[%s] gave [%s], wanted [%s]", #__VA_ARGS__, out, want); } while (0)
+#define UEXPECT(opt, want, ...) do { const char *g_ = stdio_w(opt, &r, __VA_ARGS__); \
+        CHECK(strcmp(g_, want) == 0 && r == (int)strlen(want), "wide %d [%s] gave [%s] %d, wanted [%s]", \
+              opt, #__VA_ARGS__, g_, r, want); } while (0)
+    AEXPECT(0, "1.500000e+00|1e-07|1.000000E+100", "%e|%g|%E", 1.5, 1e-7, 1e100);
+    AEXPECT(VC_PRINT_EXP3, "1.500000e+000|1e-007", "%e|%g", 1.5, 1e-7);
+    AEXPECT(0, "inf|-INF|inf", "%f|%F|%e", inf, -inf, inf);
+    AEXPECT(0, "-nan(ind)|INF|     inf", "%f|%G|%08f", ind.d, inf, inf);
+    AEXPECT(0, "0000000000001234|ff", "%p|%x", (void *)(uintptr_t)0x1234, 255);
+    AEXPECT(0, "wi|(null)|x|ab", "%S|%s|%c|%.2s", wi, (char *)0, 'x', "abcd");
+    /* %s in a wide function: narrow by the standard, wide with Microsoft's option. */
+    UEXPECT(0, "wi|na", "%ls|%hs", wi, "na");
+    UEXPECT(4, "wide", "%s", wide);
+    UEXPECT(4, "narrow", "%S", "narrow");
+    UEXPECT(0, "narrow", "%s", "narrow");
+    UEXPECT(0, "wide", "%S", wide);
+    UEXPECT(0, "AB", "%c%C", 65, 66);
+    UEXPECT(4, "(null)", "%s", (void *)0);
+#undef AEXPECT
+#undef UEXPECT
+    /* and msvcrt.dll's own way has not moved */
+    EXPECT("1.#INF00|1e-007", "%f|%g", inf, 1e-7);
+}
+
+static int scan_w(unsigned opt, const char *s, size_t n, const char *fmt, ...) {
+    uint16_t in[64], f[64];
+    va_list ap;
+    int r;
+
+    ascii16(in, s);
+    ascii16(f, fmt);
+    va_start(ap, fmt);
+    r = vc_stdio_vswscanf(opt, in, n, f, ap);
+    va_end(ap);
+    return r;
+}
+
+static int scan_a(unsigned opt, const char *s, size_t n, const char *fmt, ...) {
+    va_list ap;
+    int r;
+
+    va_start(ap, fmt);
+    r = vc_stdio_vsscanf(opt, s, n, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+static void test_ucrt_scan(void) {
+    const size_t all = (size_t)-1;
+    uint16_t w[8];
+    char a[8];
+    int x = 0, y = 0;
+    double d = 0;
+
+    CHECK(scan_w(0, " 12 0x1f", all, "%d %i", &x, &y) == 2 && x == 12 && y == 31, "wide numbers: %d %d", x, y);
+    CHECK(scan_w(0, "1234", 2, "%d", &x) == 1 && x == 12, "the length ends the input: %d", x);
+    CHECK(scan_a(0, "1234", 3, "%d", &x) == 1 && x == 123, "the length ends the input: %d", x);
+    CHECK(scan_w(2, "ab cd", all, "%s", w) == 1 && w[0] == 'a' && w[1] == 'b' && w[2] == 0, "%%s is wide");
+    CHECK(scan_w(0, "ab cd", all, "%s", a) == 1 && strcmp(a, "ab") == 0, "%%s is narrow");
+    CHECK(scan_w(2, "2.5e1", all, "%lf", &d) == 1 && d == 25.0, "a double: %g", d);
+    CHECK(scan_w(2, "xyz9", all, "%[a-z]%d", w, &x) == 2 && w[2] == 'z' && w[3] == 0 && x == 9, "a set");
+    /* The secure ones are told the room, its NUL counted, and leave an empty text. */
+    memset(a, '#', sizeof a);
+    CHECK(scan_a(VC_SCAN_SECURE, "abc", all, "%s", a, 4u) == 1 && strcmp(a, "abc") == 0, "it fits");
+    memset(a, '#', sizeof a);
+    CHECK(scan_a(VC_SCAN_SECURE, "abcd", all, "%s", a, 4u) == 0 && a[0] == 0 && a[4] == '#', "it does not: %.8s", a);
+    memset(a, '#', sizeof a);
+    CHECK(scan_a(VC_SCAN_SECURE, "abcd", all, "%[a-d]", a, 3u) == 0 && a[0] == 0 && a[3] == '#', "nor here");
+    CHECK(scan_a(VC_SCAN_SECURE, "ab", all, "%2c", a, 1u) == 0, "nor two characters in one");
+    /* A letter past ASCII is a byte of its own, not a negative one. */
+    CHECK(scan("\xe9\xe9z", "%[\xe9]", a) == 1 && (uint8_t)a[1] == 0xE9 && a[2] == 0, "a set of bytes past 127");
+}
+
+static void test_ucrt_rest(uint64_t seed) {
+    static const uint16_t cmd[] = {'"', 'a', ' ', 'b', '"', ' ', 0xE9, ' ', '"', 0xD83D, 0xDE00, '"', 0};
+    int v[9] = {1, 3, 5, 7, 9, 11, 13, 15, 17}, i, key;
+    uint16_t w[80], *end, out[32];
+    size_t at[4], need;
+    char utf8[16];
+
+    for (key = 0; key < 20; key++) {
+        int *p = vc_bsearch(&key, v, 9, sizeof v[0], cmp_int), *q = bsearch(&key, v, 9, sizeof v[0], cmp_int);
+        CHECK(p == q, "bsearch %d", key);
+    }
+    for (i = 0; i < 20000; i++) {
+        uint64_t n = rnd(&seed), back;
+        int base = 2 + (int)(rnd(&seed) % 35u);
+        double x = (double)(int64_t)rnd(&seed) / (double)(1ull << (11 + rnd(&seed) % 52u));
+
+        n >>= rnd(&seed) % 64u;
+        back = vc_wcstoui64(vc_ui64tow(n, w, base), &end, base);
+        CHECK(back == n && *end == 0, "%" PRIu64 " in base %d came back %" PRIu64, n, base, back);
+        /* A large argument loses bits near a multiple of pi: absolute, not relative. */
+        if (fabs(x) < 1e6) {
+            CHECK(fabs(vc_sin(x) - sin(x)) < 1e-13 && fabs(vc_cos(x) - cos(x)) < 1e-13, "sin or cos of %.17g", x);
+        }
+        if (x > 0) {
+            CHECK(fabs(vc_log10(x) - log10(x)) <= 4e-16 * (1.0 + fabs(log10(x))), "log10 of %.17g", x);
+        }
+    }
+    CHECK(vc_sin(1e300) >= -1 && vc_sin(1e300) <= 1 && isnan(vc_sin(INFINITY)) && isnan(vc_log10(-1.0)) &&
+          vc_log10(0.0) == -INFINITY && vc_log10(1000.0) == 3.0 && vc_cos(0.0) == 1.0, "the edges");
+    ascii16(w, " -12.5e1z");
+    CHECK(vc_wcstod(w, &end) == -125.0 && *end == 'z', "wcstod");
+    ascii16(w, "zz");
+    CHECK(vc_wcstod(w, &end) == 0.0 && end == w, "wcstod of nothing");
+    ascii16(w, "18446744073709551616");
+    CHECK(vc_wcstoui64(w, NULL, 10) == UINT64_MAX, "one too many");
+    CHECK(strcmp(vc_strpbrk("hello", "xl"), "llo") == 0 && !vc_strpbrk("hello", "xyz"), "strpbrk");
+    CHECK(strcmp(vc_strerror(2), "No such file or directory") == 0 && strcmp(vc_strerror(13), "Permission denied") == 0 &&
+          strcmp(vc_strerror(22), "Invalid argument") == 0 && strcmp(vc_strerror(34), "Result too large") == 0 &&
+          strcmp(vc_strerror(42), "Illegal byte sequence") == 0 && strcmp(vc_strerror(-1), "Unknown error") == 0, "strerror");
+    CHECK(vc_isw(0xA0, 8) && vc_isw(0x85, 8) && vc_isw(0xE9, 0x104) && !vc_isw('_', 0x104) && vc_isw(0xE9, 0x154) &&
+          !vc_isw(0x7F, 0x154) && vc_isw(' ', 0x154), "the wide classes");
+    /* The command line as UTF-16: three arguments, and the pair stays a pair. */
+    i = vc_parse_cmdline_w(cmd, 12, NULL, 0, NULL, 0, &need);
+    CHECK(i == 3 && need == 9 && vc_parse_cmdline_w(cmd, 12, out, need, at, 3, &need) == 3 && at[1] == 4 && at[2] == 6 &&
+          out[1] == ' ' && out[3] == 0 && out[4] == 0xE9 && out[6] == 0xD83D && out[7] == 0xDE00 && out[8] == 0,
+          "wide arguments: %d in %zu", i, need);
+    CHECK(vc_utf8_from_wide(NULL, out + 6) == 4 && vc_utf8_from_wide(utf8, out + 6) == 4 &&
+          strcmp(utf8, "\xF0\x9F\x98\x80") == 0, "UTF-8 of a pair");
+}
+
 int main(int argc, char **argv) {
     uint64_t seed = g_seed;
+
 
     /* A crash is when a message most needs to have left already. */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1304,6 +1499,10 @@ int main(int argc, char **argv) {
     RUN(test_time());
     RUN(test_fp_control());
     RUN(test_cmdline());
+    RUN(test_ucrt_buffers());
+    RUN(test_ucrt_words());
+    RUN(test_ucrt_scan());
+    RUN(test_ucrt_rest(seed ^ 0x6666));
     RUN(test_cmd_wide(seed ^ 0x6666));
     RUN(test_wtext(seed ^ 0x7777));
 

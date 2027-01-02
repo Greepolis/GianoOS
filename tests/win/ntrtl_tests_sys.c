@@ -1054,10 +1054,33 @@ static uint32_t call_vp(const char *prefix, const char *fmt, ...) {
         CHECK(dbg_is(expect), "%s -> \"%s\", want \"%s\"", #__VA_ARGS__, g_host_dbg, expect); \
     } while (0)
 
+static int call_vsn(char *buf, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    int n;
+
+    va_start(ap, fmt);
+    n = _vsnprintf(buf, cap, fmt, ap);
+    va_end(ap);
+    return n;
+}
+
+static void t_vsnprintf(void) {
+    char b[8];
+
+    memset(b, '#', sizeof(b));
+    CHECK(call_vsn(b, 6, "%s%d", "ab", 12) == 4 && !memcmp(b, "ab12\0##", 7), "a text that fits is ended");
+    memset(b, '#', sizeof(b));
+    CHECK(call_vsn(b, 4, "%s%d", "ab", 12) == 4 && !memcmp(b, "ab12#", 5), "one that fills the buffer is not");
+    memset(b, '#', sizeof(b));
+    CHECK(call_vsn(b, 3, "%s%d", "ab", 12) == -1 && !memcmp(b, "ab1#", 4), "one cut answers -1");
+    CHECK(call_vsn(0, 0, "%5d|", 7) == 6, "no buffer asks how long");
+}
+
 static void t_dbgprint(void) {
     vibeos_wchar_t w1[8], w2[8];
     int i;
 
+    t_vsnprintf();
     dbg_reset();
     CHECK(DbgPrint("hello %s %d\n", "w", -5) == 0, "DbgPrint returns STATUS_SUCCESS");
     CHECK(dbg_is("hello w -5\n") && g_host_dbg_writes == 1, "one write holding the formatted text");
