@@ -19,8 +19,8 @@ multitasking, Linux userspace compatibility, filesystems, TCP/IP networking, and
 a graphic desktop on top of them.
 It can be booted and tested with **QEMU + OVMF**, without physical hardware.
 
-> **Project status:** alpha - the first release, `v0.1.0-alpha.1`, boots to
-> a working command line; the graphic desktop came after it and is on `main`. Experimental and actively developed. This is not a
+> **Project status:** alpha - the latest release, `v0.1.0-alpha.2`, starts
+> the Xfce desktop in a virtual machine. Experimental and actively developed. This is not a
 > general-purpose replacement for Linux or Windows; see [What runs today](#what-runs-today)
 > for implemented features and [Current Focus](#current-focus) for work in progress.
 
@@ -155,10 +155,10 @@ The [nightly job](.github/workflows/nightly.yml) starts labwc, an X11 program, a
 Windows program and Xfce, types, clicks, and reads the result back from the
 screen. That is too slow for every push, so the boot gate does not cover it.
 
-**Getting it.** Images built from `main` can carry labwc; the shell stays the
-default until a user puts `labwc` in `~/.config/giano/session`, or an
-administrator in `/etc/giano/session`. **No released image has Xfce yet**: that
-waits for its packages' sources to be published beside it. Which desktops are
+**Getting it.** The images of a [release](https://github.com/Greepolis/GianoOS/releases)
+start Xfce, since `v0.1.0-alpha.2`, and its packages' sources are published beside
+them. What a user gets is in `/etc/giano/session`, or in their own
+`~/.config/giano/session`: `text` there is the shell. Which desktops are
 planned, and how each one is checked, is in
 [desktop-environments.md](docs/ui-design/desktop-environments.md).
 
@@ -172,8 +172,8 @@ open is gathered in [docs/open-items.md](docs/open-items.md).
   the running one, the way back from one that does not start, and putting the
   system back without touching `/home`. All of it from signed files
   ([f4.md](docs/filesystems/hierarchy/f4.md))
-- **The desktop**: Xfce runs from login to logout. What is left is a released
-  image that carries it. KDE Plasma and GNOME come later
+- **The desktop**: Xfce runs from login to logout, and the released images carry
+  it. KDE Plasma and GNOME come later
 - **Windows' window system**: `user32` and `gdi32` as clients of the same
   compositor. The planned parts are there; what is left is what real programs
   still miss

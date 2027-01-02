@@ -9,14 +9,8 @@ was decided. What is still open in every register is gathered, generated, in
 
 ## Now
 
-**Xfce, phase DE3** of [desktop-environments.md](ui-design/desktop-environments.md).
-It runs from login to logout and is tried every night (2026-12-31). What is left:
-
-how a user gets it: one image with Xfce in it (user, 2027-01-01). The installation asks
-"Desktop" or "Text only" where its medium has Xfce (`make-install-image.py --packages`).
-Left: the released images carry it, and a release publishes its packages' sources, which
-are Alpine's, as it does the compositor's. Logging in from a graphic
-screen and something to look at while it loads were the other two, and are done (2026-12-31).
+**Real Windows programs** on the window system of item 1: try them, and add what they
+miss. Alpha 2 is out with it and with Xfce (2027-01-02).
 
 The compositor is labwc, and the desktop and the shell stay ours;
 [ui-design/](ui-design/README.md)'s own `displayd` is set aside, its requirements (safe
@@ -29,8 +23,11 @@ failure, observability) kept as the bar.
    of [windows.md](abi/windows.md), five steps, all done
    (2027-01-02): a Windows program has its window on the desktop, with controls, dialogs,
    menus, the clipboard, icons, TrueType fonts and hooks of its own. What is left is to try
-   real programs and add what they miss. Release alpha 2 comes here (user, 2027-01-02). Open items
+   real programs and add what they miss. Open items
    WO-101, WO-103 to WO-105, WO-130 to WO-132.
+- **An installation medium in the next release** (user, 2027-01-02). To decide first: the
+  key that signs public versions, and who keeps it. The update files come with it.
+- **A network driver for VMware** (M-435).
 2. **KDE Plasma and GNOME** (DE4, DE5), each on what the one before left.
 - **The old name inside the code** (user, 2026-12-31). Nothing a user sees says VibeOS any
   more; the identifiers (`vibeos_`), `include/vibeos/`, the build targets and the files

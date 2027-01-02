@@ -296,8 +296,8 @@ screen, letter by letter.
 **The released images carry the desktop.** `make-vm-images-linux.sh` takes it from
 `GIANO_DESKTOP`, `make-install-image.py` and `make-update.py` from `--desktop`; the
 release builds it from the pinned sources and publishes those beside the images, since
-the programs are static. The nightly makes the same disk and logs in to it. A user
-still gets the shell until they ask: `labwc` in `~/.config/giano/session`, or in
+the programs are static. The nightly makes the same disk and logs in to it. Without
+Alpine's packages in the image a user gets the shell until they ask: `labwc` in `~/.config/giano/session`, or in
 `/etc/giano/session` for everybody.
 
 **X11 programs run through Xwayland** (2026-12-31), which labwc starts when the first of
@@ -362,10 +362,11 @@ a second and a half under QEMU; the picture costs the start two seconds in sixty
 What is missing and only said in the log: the accessibility bus, thumbnails, and
 suspending.
 
-Left to do: how users get Xfce. One image with it (user, 2027-01-01). `giano-setup` asks
+How users get Xfce: one image with it (user, 2027-01-01). `giano-setup` asks
 "Desktop" or "Text only" when the medium's system has Xfce and the answer is
-`/etc/giano/session`, kept by a reinstallation. No released image has it yet: that wants
-the sources of Alpine's packages published beside it.
+`/etc/giano/session`, kept by a reinstallation. The released images start it since
+v0.1.0-alpha.2, with the sources of Alpine's packages published beside them. A release
+has no installation medium yet, so nobody is asked that question by one.
 
 **Stopping at DE5 is a legitimate outcome.** GNOME is the most tightly bound to
 systemd of the three. If it needs an init system Giano OS does not intend to be,
