@@ -188,7 +188,7 @@ static void use_filter(state_t *s, uint32_t which) {
     if (which) {
         (void)filter_at(s->o->filter, which, &p);
     }
-    for (i = 0; p[i] && i < 127u; i++) {
+    for (i = 0; i < 127u && p[i]; i++) {
         s->pattern[i] = p[i];
     }
     s->pattern[i] = 0;
@@ -427,10 +427,10 @@ static void accept(uint64_t dlg, state_t *s) {
     (void)GetDlgItemTextW(dlg, ID_NAME, s->name, (int32_t)PATH);
     for (i = 0; s->name[i]; i++) {
         if (s->name[i] == '*' || s->name[i] == '?') {     /* a pattern: what to show */
-            for (i = 0; s->name[i] && i < 127u; i++) {
-                s->pattern[i] = s->name[i];
+            for (a = 0; a < 127u && s->name[a]; a++) {
+                s->pattern[a] = s->name[a];
             }
-            s->pattern[i] = 0;
+            s->pattern[a] = 0;
             fill(dlg, s);
             return;
         }
