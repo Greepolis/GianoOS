@@ -137,10 +137,13 @@ static uint16_t fold(uint16_t c) {
     return (c >= 'a' && c <= 'z') ? (uint16_t)(c - 32) : c;
 }
 
-/* CSTR_LESS_THAN 1, CSTR_EQUAL 2, CSTR_GREATER_THAN 3. By code unit: cmd compares
- * keywords and names for equality, which one locale cannot get wrong. */
+/* CSTR_LESS_THAN 1, CSTR_EQUAL 2, CSTR_GREATER_THAN 3. As a dictionary does it and not by
+ * code unit: the letters decide, and only between two texts that are otherwise the same
+ * does case, a small letter first - "abc", "Abc", "abd". Letters are ASCII's here, and no
+ * language has an order of its own. */
 int CompareStringW(uint32_t lcid, uint32_t flags, const uint16_t *a, int la, const uint16_t *b, int lb) {
     uint32_t na, nb, i;
+    int by_case = 0;
 
     (void)lcid;
     if (!a || !b) {
@@ -150,13 +153,19 @@ int CompareStringW(uint32_t lcid, uint32_t flags, const uint16_t *a, int la, con
     na = la < 0 ? wl(a) : (uint32_t)la;
     nb = lb < 0 ? wl(b) : (uint32_t)lb;
     for (i = 0; i < na && i < nb; i++) {
-        uint16_t x = (flags & 1u) ? fold(a[i]) : a[i], y = (flags & 1u) ? fold(b[i]) : b[i];
+        const uint16_t x = fold(a[i]), y = fold(b[i]);
 
         if (x != y) {
             return x < y ? 1 : 3;
         }
+        if (!by_case && a[i] != b[i]) {
+            by_case = a[i] > b[i] ? 1 : 3;
+        }
     }
-    return na == nb ? 2 : (na < nb ? 1 : 3);
+    if (na != nb) {
+        return na < nb ? 1 : 3;
+    }
+    return by_case && !(flags & 1u /* NORM_IGNORECASE */) ? by_case : 2;
 }
 
 /* ---- the environment and the process's start ------------------------------------ */
