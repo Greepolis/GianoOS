@@ -1445,7 +1445,7 @@ static void test_ucrt_rest(uint64_t seed) {
         }
     }
     CHECK(vc_sin(1e300) >= -1 && vc_sin(1e300) <= 1 && isnan(vc_sin(INFINITY)) && isnan(vc_log10(-1.0)) &&
-          vc_log10(0.0) == -INFINITY && vc_log10(1000.0) == 3.0 && vc_cos(0.0) == 1.0, "the edges");
+          vc_log10(0.0) == -INFINITY && fabs(vc_log10(1000.0) - 3.0) <= 0.0 && fabs(vc_cos(0.0) - 1.0) <= 0.0, "the edges");
     ascii16(w, " -12.5e1z");
     CHECK(!memcmp(&(double){vc_wcstod(w, &end)}, &(double){-125.0}, 8) && *end == 'z', "wcstod");
     ascii16(w, "zz");
