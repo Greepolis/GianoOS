@@ -8,8 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define __declspec(x)
-#include "../../user/win/comctl32/comctl32.c"
+#include "../../user/win/comctl32/comctl32.h"
+
+typedef int64_t (*subclass_fn)(uint64_t, uint32_t, uint64_t, int64_t, uint64_t, uint64_t);
+int64_t DefSubclassProc(uint64_t w, uint32_t m, uint64_t wp, int64_t lp);
+int32_t GetWindowSubclass(uint64_t w, subclass_fn fn, uint64_t id, uint64_t *ref);
+int32_t SetWindowSubclass(uint64_t w, subclass_fn fn, uint64_t id, uint64_t ref);
+int32_t RemoveWindowSubclass(uint64_t w, subclass_fn fn, uint64_t id);
 
 static int g_fail, g_checks, g_live;
 #define CHECK(c, ...) do { g_checks++; if (!(c)) { g_fail++; printf("FAIL %s:%d: ", __func__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -54,7 +59,17 @@ int64_t CallWindowProcW(int64_t p, uint64_t w, uint32_t m, uint64_t wp, int64_t 
     return ((proc_t)(uintptr_t)p)(w, m, wp, lp);
 }
 void *GetProcessHeap(void) { return &g_live; }
-void *RtlAllocateHeap(void *heap, uint32_t flags, size_t n) {
+/* What only its controls call. */
+int status_start(void) { return 1; }
+int tab_start(void) { return 1; }
+int32_t GetDlgCtrlID(uint64_t w) { (void)w; return 0; }
+uint64_t GetParent(uint64_t w) { (void)w; return 0; }
+int64_t SendMessageW(uint64_t w, uint32_t m, uint64_t wp, int64_t lp) { (void)w; (void)m; (void)wp; (void)lp; return 0; }
+uint64_t GetDC(uint64_t w) { return w; }
+int32_t ReleaseDC(uint64_t w, uint64_t dc) { (void)w; (void)dc; return 1; }
+uint64_t SelectObject(uint64_t dc, uint64_t o) { (void)dc; return o; }
+int32_t GetTextExtentPoint32W(uint64_t dc, const wch *s, int32_t n, upoint_t *z) { (void)dc; (void)s; (void)n; (void)z; return 0; }
+void *HeapAlloc(void *heap, uint32_t flags, size_t n) {
     size_t *p = malloc(n + 16);
 
     (void)heap;
@@ -63,7 +78,7 @@ void *RtlAllocateHeap(void *heap, uint32_t flags, size_t n) {
     g_live++;
     return p + 2;
 }
-uint8_t RtlFreeHeap(void *heap, uint32_t flags, void *p) {
+int32_t HeapFree(void *heap, uint32_t flags, void *p) {
     (void)heap;
     (void)flags;
     if (p) {

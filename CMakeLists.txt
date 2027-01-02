@@ -386,15 +386,13 @@ if(VIBEOS_BUILD_TESTS)
             add_test(NAME vibeos-${t}-host COMMAND vibeos_${t}_tests)
         endforeach()
         # comctl32's subclassing, over a user32 of one window.
-        add_executable(vibeos_subclass_tests tests/win/subclass_tests.c)
+        add_executable(vibeos_subclass_tests tests/win/subclass_tests.c user/win/comctl32/comctl32.c)
         target_include_directories(vibeos_subclass_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/user/win/include)
         target_compile_options(vibeos_subclass_tests PRIVATE -Wall -Werror)
-        set_source_files_properties(tests/win/subclass_tests.c PROPERTIES OBJECT_DEPENDS
-            "${CMAKE_CURRENT_SOURCE_DIR}/user/win/comctl32/comctl32.c")
         add_test(NAME vibeos-subclass-host COMMAND vibeos_subclass_tests)
         # And its controls and dialogs, which are drawn with the DLL's own gdi32.
         add_executable(vibeos_dialog_tests tests/win/dialog_tests.c user/win/user32/window.c user/win/user32/paint.c
-            user/win/user32/controls.c user/win/user32/scroll.c user/win/user32/caret.c user/win/user32/edit.c user/win/user32/list.c user/win/user32/combo.c user/win/user32/menu.c user/win/user32/menuloop.c user/win/user32/clip.c user/win/user32/hook.c user/win/user32/misc.c user/win/user32/icon.c user/win/user32/system.c user/win/user32/dialog.c user/win/comdlg32/filedlg.c user/win/kernel32/con_input.c user/win/gdi32/gdi32.c
+            user/win/user32/controls.c user/win/user32/scroll.c user/win/user32/caret.c user/win/user32/edit.c user/win/user32/list.c user/win/user32/combo.c user/win/user32/menu.c user/win/user32/menuloop.c user/win/user32/clip.c user/win/user32/hook.c user/win/user32/misc.c user/win/user32/icon.c user/win/user32/system.c user/win/user32/dialog.c user/win/comdlg32/filedlg.c user/win/comctl32/comctl32.c user/win/comctl32/status.c user/win/comctl32/tab.c user/win/comctl32/images.c user/win/kernel32/con_input.c user/win/gdi32/gdi32.c
             user/win/gdi32/dc.c user/win/gdi32/draw.c user/win/gdi32/ttf.c user/win/gdi32/fonts.c user/win/gdi32/fontinfo.c user/win/gdi32/raster.c kernel/io/font.c)
         target_include_directories(vibeos_dialog_tests PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/user/win/include)
@@ -1657,7 +1655,7 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
         foreach(VIBEOS_SMALL "api-ms-win-core-synch-l1-2-0|apiset/synch.c|apiset/synch.def|vibeos_synch_main"
                              "bcrypt|bcrypt/bcrypt.c|bcrypt/bcrypt.def|vibeos_bcrypt_main"
                              "bcryptprimitives|bcrypt/bcrypt.c|bcrypt/bcryptprimitives.def|vibeos_bcrypt_main"
-                             "comctl32|comctl32/comctl32.c|comctl32/comctl32.def|vibeos_comctl32_main"
+                             "comctl32|comctl32/comctl32.c+comctl32/status.c+comctl32/tab.c+comctl32/images.c|comctl32/comctl32.def|vibeos_comctl32_main"
                              "comdlg32|comdlg32/comdlg32.c+comdlg32/filedlg.c|comdlg32/comdlg32.def|vibeos_comdlg32_main"
                              "shlwapi|shlwapi/shlwapi.c|shlwapi/shlwapi.def|vibeos_shlwapi_main")
             string(REPLACE "|" ";" VIBEOS_SMALL_F "${VIBEOS_SMALL}")
@@ -1673,8 +1671,8 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
                         -o "${VIBEOS_WIN_DIR}/${VIBEOS_SMALL_NAME}.dll"
                         ${VIBEOS_SMALL_SRC} "${VIBEOS_WIN_SRC}/${VIBEOS_SMALL_DEF}"
                         -e ${VIBEOS_SMALL_ENTRY} -Wl,--dynamicbase
-                        -L${VIBEOS_WIN_DIR} -lntdll -l:libkernel32.a -l:libmsvcrt.a -l:libuser32.a
-                DEPENDS ${VIBEOS_SMALL_SRC} "${VIBEOS_WIN_SRC}/comdlg32/comdlg32.h" "${VIBEOS_WIN_SRC}/${VIBEOS_SMALL_DEF}"
+                        -L${VIBEOS_WIN_DIR} -lntdll -l:libkernel32.a -l:libmsvcrt.a -l:libuser32.a -l:libgdi32.a
+                DEPENDS ${VIBEOS_SMALL_SRC} "${VIBEOS_WIN_SRC}/comdlg32/comdlg32.h" "${VIBEOS_WIN_SRC}/comctl32/comctl32.h" "${VIBEOS_WIN_SRC}/${VIBEOS_SMALL_DEF}"
                         "${VIBEOS_WIN_SRC}/include/vibeos_ntdll.h" "${VIBEOS_WIN_DIR}/libntdll.a"
                 COMMENT "Building our ${VIBEOS_SMALL_NAME}.dll with mingw-w64"
                 VERBATIM

@@ -2422,7 +2422,6 @@ static void clipboard(void) {
 
 /* ---- icons and cursors (icon.c) --------------------------------------------------------------- */
 
-typedef struct { int32_t icon; uint32_t hx, hy; uint64_t mask, colour; } iconinfo_t;
 uint64_t LoadCursorW(uint64_t inst, const wch *name), LoadIconW(uint64_t inst, const wch *name), LoadBitmapW(uint64_t inst, const wch *name);
 uint64_t LoadImageA(uint64_t inst, const char *name, uint32_t type, int32_t w, int32_t h, uint32_t flags);
 uint64_t CreateIconFromResourceEx(const uint8_t *b, uint32_t n, ubool_t icon, uint32_t version, int32_t w, int32_t h, uint32_t flags);
@@ -3389,6 +3388,7 @@ static void words(void) {
 }
 
 #include "filedlg_tests.h"
+#include "comctl_tests.h"
 
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -3417,6 +3417,7 @@ int main(void) {
     words();
     refused();
     file_dialogs();
+    common_controls();
     printf("dialog: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail != 0;
 }

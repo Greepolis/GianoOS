@@ -246,6 +246,7 @@ const void *uh_resource_of(uint64_t inst, uint32_t type, const void *name, int w
 void *uh_file(const void *name, int wide, uint32_t *size);   /* all of a file, the caller's to uh_free, or null and why */
 /* icon.c: Windows' own icons are this and their number. */
 #define OWN_ICON   0x20000u
+typedef struct { ubool_t icon; uint32_t hx, hy; uint64_t mask, colour; } iconinfo_t;   /* ICONINFO */
 uint64_t LoadImageW(uint64_t inst, const wch *name, uint32_t type, int32_t w, int32_t h, uint32_t flags);
 ubool_t DrawIconEx(uint64_t dc, int32_t x, int32_t y, uint64_t icon, int32_t w, int32_t h, uint32_t step, uint64_t brush, uint32_t flags);
 int user_icon_size(uint64_t h, upoint_t *size);

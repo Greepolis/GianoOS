@@ -1,9 +1,32 @@
 LIBRARY comctl32.dll
 EXPORTS
 ; The numbers are Microsoft's, and old programs import by them.
+CreateStatusWindowA @6
 InitCommonControls @17
 SetWindowSubclass @410
 GetWindowSubclass @411
 RemoveWindowSubclass @412
 DefSubclassProc @413
 InitCommonControlsEx
+CreateStatusWindowW
+DrawStatusTextA @5
+DrawStatusTextW
+ImageList_Add
+ImageList_AddIcon
+ImageList_AddMasked
+ImageList_Create
+ImageList_Destroy
+ImageList_Draw
+ImageList_DrawEx
+ImageList_Duplicate
+ImageList_GetBkColor
+ImageList_GetIcon
+ImageList_GetIconSize
+ImageList_GetImageCount
+ImageList_LoadImageW
+ImageList_Remove
+ImageList_Replace
+ImageList_ReplaceIcon
+ImageList_SetBkColor
+ImageList_SetIconSize
+ImageList_SetOverlayImage

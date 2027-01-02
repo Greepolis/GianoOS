@@ -1,0 +1,47 @@
+# comctl32's image lists, broken; caught by the host test vibeos-dialog-host.
+#
+# Target source: user/win/comctl32/images.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-window.sh dialog" python3 scripts/dev/sabotage.py user/win/comctl32/images.c scripts/dev/cases/win-images.txt
+
+### every picture of a strip is its first
+--- old
+        (void)BitBlt(to, 0, 0, l->w, l->h, from, k * l->w, 0, 0x00CC0020u);
+        (void)SelectObject(to, i.mask);
++++ new
+        (void)BitBlt(to, 0, 0, l->w, l->h, from, 0, 0, 0x00CC0020u);
+        (void)SelectObject(to, i.mask);
+
+### the colour that is seen through is drawn
+--- old
+        } else if (colour != NONE) {
++++ new
+        } else if (0) {
+
+### the list keeps the program's icon and not its own
+--- old
+    own = CopyImage(icon, 1u, l->w, l->h, 0);
++++ new
+    own = icon;
+
+### the ground is drawn though asked to be seen through
+--- old
+    if (back != NONE && !(style & ILD_TRANSPARENT)) {
++++ new
+    if (back != NONE) {
+
+### the overlay is one further on
+--- old
+    l->over[overlay] = i + 1;
++++ new
+    l->over[overlay] = i + 2;
+
+### one is taken out and the rest stay where they were
+--- old
+        l->icon[i] = l->icon[i + 1];
++++ new
+        (void)0;
+
+### what is seen through keeps its colour, and turns what is below
+--- old
+        (void)BitBlt(to, 0, 0, l->w, l->h, from, 0, 0, 0x00220326u);      /* and not */
++++ new

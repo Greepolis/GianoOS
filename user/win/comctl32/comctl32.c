@@ -1,17 +1,111 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* comctl32.dll, as far as programs need it to start: InitCommonControls, which most
- * call and then use none of what it registers. Window subclassing is here, and none
- * of the classes yet, so a
- * program that makes a toolbar or a list view is told by CreateWindowEx that there is
- * no such class, and the Ex call, which names the ones it wants, says no. */
+/* comctl32.dll: window subclassing, and what starts its controls. The status bar, the tabs
+ * and the image lists have a file each; a program that makes a toolbar or a list view is
+ * told by CreateWindowEx that there is no such class, and the Ex call, which names the ones
+ * it wants, says no (WO-135). */
 
-#include "vibeos_ntdll.h"
+#include "comctl32.h"
 
-void InitCommonControls(void) {}
+/* ---- for its other files ------------------------------------------------------------------ */
+
+void *cc_alloc(size_t n) { return HeapAlloc(GetProcessHeap(), 0x8u /* HEAP_ZERO_MEMORY */, n); }
+void cc_free(void *p) {
+    if (p) {
+        (void)HeapFree(GetProcessHeap(), 0, p);
+    }
+}
+
+int32_t cc_length(const wch *s) {
+    int32_t n = 0;
+
+    while (s && s[n]) {
+        n++;
+    }
+    return n;
+}
+
+wch *cc_text(const void *s, int wide) {
+    const uint8_t *const a = s;
+    const wch *const w = s;
+    size_t n = 0;
+    wch *to;
+
+    if (!s) {
+        return 0;
+    }
+    while (wide ? w[n] : a[n]) {
+        n++;
+    }
+    to = cc_alloc((n + 1u) * sizeof(*to));
+    for (size_t i = 0; to && i < n; i++) {
+        to[i] = wide ? w[i] : vibeos_cp1252(a[i]);
+    }
+    return to;
+}
+
+/* A character that is not in the code page is a question mark, as Windows has it. */
+static uint8_t narrow(wch c) {
+    for (uint32_t b = c < 0x80u || (c >= 0xA0u && c < 0x100u) ? c : 0x80u; b < 0x100u; b++) {
+        if (vibeos_cp1252((uint8_t)b) == c) {
+            return (uint8_t)b;
+        }
+    }
+    return '?';
+}
+
+int64_t cc_give(const wch *s, void *to, int64_t cap, int wide) {
+    int64_t n = 0;
+
+    for (; s && s[n] && n + 1 < cap; n++) {
+        if (wide) {
+            ((wch *)to)[n] = s[n];
+        } else {
+            ((uint8_t *)to)[n] = narrow(s[n]);
+        }
+    }
+    if (cap > 0 && wide) {
+        ((wch *)to)[n] = 0;
+    } else if (cap > 0) {
+        ((uint8_t *)to)[n] = 0;
+    }
+    return n;
+}
+
+int64_t cc_notify(uint64_t wnd, int32_t code, void *more) {
+    nmhdr_t own, *const h = more ? more : &own;
+
+    h->from = wnd;
+    h->id = (uint64_t)(int64_t)GetDlgCtrlID(wnd);
+    h->code = code;
+    return SendMessageW(GetParent(wnd), WM_NOTIFY, h->id, (int64_t)(intptr_t)h);
+}
+
+int32_t cc_line(uint64_t wnd, uint64_t font) {
+    const uint64_t dc = GetDC(wnd), was = font ? SelectObject(dc, font) : 0;
+    upoint_t z = { 0, 13 };
+
+    (void)GetTextExtentPoint32W(dc, u"Mg", 2, &z);
+    if (was) {
+        (void)SelectObject(dc, was);
+    }
+    (void)ReleaseDC(wnd, dc);
+    return z.y;
+}
+
+int controls_ready(void) {
+    static int ready;
+
+    if (!ready) {
+        ready = status_start() && tab_start();
+    }
+    return ready;
+}
+
+void InitCommonControls(void) { (void)controls_ready(); }
 
 int32_t InitCommonControlsEx(const uint32_t *which) {
-    /* ICC_STANDARD_CLASSES is user32's own: a button, an edit control, a list. */
-    return which && which[0] >= 8u && (which[1] & ~0x4000u) == 0;
+    /* ICC_TAB_CLASSES, and ICC_STANDARD_CLASSES: user32's own, a button, an edit control. */
+    return which && which[0] >= 8u && (which[1] & ~0x4008u) == 0 && controls_ready();
 }
 
 /* ---- more than one procedure for a window -----------------------------------------------
@@ -42,18 +136,13 @@ typedef struct {
 } chain_t;
 
 #define GWLP_WNDPROC (-4)
-#define WM_NCDESTROY 0x0082u
 
 static const uint16_t g_prop[] = u"GianoSubclass";
 
-__declspec(dllimport) uint64_t GetPropW(uint64_t w, const uint16_t *name);
-__declspec(dllimport) int32_t SetPropW(uint64_t w, const uint16_t *name, uint64_t value);
-__declspec(dllimport) uint64_t RemovePropW(uint64_t w, const uint16_t *name);
-__declspec(dllimport) int64_t SetWindowLongPtrW(uint64_t w, int32_t which, int64_t value);
-__declspec(dllimport) int64_t CallWindowProcW(int64_t proc, uint64_t w, uint32_t m, uint64_t wp, int64_t lp);
-
-__declspec(dllimport) int64_t GetWindowLongPtrW(uint64_t w, int32_t which);
-__declspec(dllimport) void *GetProcessHeap(void);
+uint64_t GetPropW(uint64_t w, const uint16_t *name);
+int32_t SetPropW(uint64_t w, const uint16_t *name, uint64_t value);
+uint64_t RemovePropW(uint64_t w, const uint16_t *name);
+int64_t CallWindowProcW(int64_t proc, uint64_t w, uint32_t m, uint64_t wp, int64_t lp);
 
 static chain_t *chain_of(uint64_t w) { return (chain_t *)(uintptr_t)GetPropW(w, g_prop); }
 
@@ -102,9 +191,9 @@ static void end_chain(uint64_t w, chain_t *c) {
         entry_t *const e = c->first;
 
         c->first = e->next;
-        (void)RtlFreeHeap(GetProcessHeap(), 0, e);
+        cc_free(e);
     }
-    (void)RtlFreeHeap(GetProcessHeap(), 0, c);
+    cc_free(c);
 }
 
 static int64_t chain_proc(uint64_t w, uint32_t m, uint64_t wp, int64_t lp) {
@@ -152,15 +241,15 @@ int32_t SetWindowSubclass(uint64_t w, subclass_fn fn, uint64_t id, uint64_t ref)
         e->ref = ref;
         return 1;
     }
-    e = fn ? RtlAllocateHeap(GetProcessHeap(), 0, sizeof(*e)) : 0;
+    e = fn ? cc_alloc(sizeof(*e)) : 0;
     if (!e) {
         return 0;
     }
     if (!c) {
-        c = RtlAllocateHeap(GetProcessHeap(), 0x8u /* HEAP_ZERO_MEMORY */, sizeof(*c));
+        c = cc_alloc(sizeof(*c));
         if (!c || !SetPropW(w, g_prop, (uint64_t)(uintptr_t)c)) {
-            (void)RtlFreeHeap(GetProcessHeap(), 0, c);
-            (void)RtlFreeHeap(GetProcessHeap(), 0, e);
+            cc_free(c);
+            cc_free(e);
             return 0;
         }
         c->own = SetWindowLongPtrW(w, GWLP_WNDPROC, (int64_t)(uintptr_t)chain_proc);
@@ -179,7 +268,7 @@ int32_t RemoveWindowSubclass(uint64_t w, subclass_fn fn, uint64_t id) {
     entry_t **at;
     way_t *way;
 
-    if (!e) {
+    if (!c || !e) {
         return 0;
     }
     for (at = &c->first; *at != e; at = &(*at)->next) {
@@ -190,14 +279,16 @@ int32_t RemoveWindowSubclass(uint64_t w, subclass_fn fn, uint64_t id) {
             way->next = e->next;
         }
     }
-    (void)RtlFreeHeap(GetProcessHeap(), 0, e);
+    cc_free(e);
     end_chain(w, c);
     return 1;
 }
 
 int vibeos_comctl32_main(void *module, uint32_t reason, void *reserved) {
     (void)module;
-    (void)reason;
     (void)reserved;
+    if (reason == 1u) {              /* a program may make one and never say InitCommonControls */
+        (void)controls_ready();
+    }
     return 1;
 }

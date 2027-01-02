@@ -1,0 +1,49 @@
+# comctl32's tabs, broken; caught by the host test vibeos-dialog-host.
+#
+# Target source: user/win/comctl32/tab.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-window.sh dialog" python3 scripts/dev/sabotage.py user/win/comctl32/tab.c scripts/dev/cases/win-tab.txt
+
+### the owner's no is not heard
+--- old
+    if (i < 0 || i >= t->n || i == t->sel || cc_notify(wnd, TCN_SELCHANGING, 0)) {
++++ new
+    if (i < 0 || i >= t->n || i == t->sel || (cc_notify(wnd, TCN_SELCHANGING, 0), 0)) {
+
+### the owner is told of what the program does itself
+--- old
+    t->sel = (int32_t)i;
+    reveal(t);
++++ new
+    t->sel = (int32_t)i;
+    (void)cc_notify(t->wnd, TCN_SELCHANGE, 0);
+    reveal(t);
+
+### one put before the chosen one takes its place
+--- old
+    t->sel = t->n == 1 ? 0 : t->sel >= at ? t->sel + 1 : t->sel;
++++ new
+    t->sel = t->n == 1 ? 0 : t->sel;
+
+### one taken out before the chosen one chooses the next
+--- old
+    t->sel = t->sel == (int32_t)at ? -1 : t->sel > (int32_t)at ? t->sel - 1 : t->sel;
++++ new
+    t->sel = t->sel == (int32_t)at ? -1 : t->sel;
+
+### where there are too many the chosen one is not seen
+--- old
+            t->from++;
++++ new
+            break;
+
+### the page and the whole are adjusted the same way
+--- old
+    const int32_t s = larger ? -1 : 1;
++++ new
+    const int32_t s = larger ? 1 : 1;
+
+### of a program's bytes eight are kept
+--- old
+        tab->extra[k] = ((const uint8_t *)i)[offsetof(tcitem_t, data) + (size_t)k];
++++ new
+        tab->extra[k] = k < 8 ? ((const uint8_t *)i)[offsetof(tcitem_t, data) + (size_t)k] : 0;

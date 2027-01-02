@@ -40,7 +40,6 @@ typedef struct {
     uint32_t px[];
 } pic_t;
 
-typedef struct { int32_t icon; uint32_t hx, hy; uint64_t mask, colour; } iconinfo_t;
 typedef struct { int32_t type, w, h, stride; uint16_t planes, bpp; uint64_t bits; } bitmap_t;
 typedef struct { uint32_t size; int32_t w, h; uint16_t planes, bpp; uint32_t rest[6]; } dibhead_t;
 _Static_assert(sizeof(iconinfo_t) == 32 && sizeof(bitmap_t) == 32 && sizeof(dibhead_t) == 40, "Windows' layouts");
