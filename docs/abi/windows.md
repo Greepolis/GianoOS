@@ -1658,6 +1658,9 @@ handful of names; 104 of the 105 wanted one library that did not exist.
 
 - **Imports by number.** The loader gave every one of them a stub, though GetProcAddress
   knew how to find them. A stub now says the number too: `comctl32.dll.#410`.
+- **`comctl32`'s status bar, tabs and image lists** (`status.c`, `tab.c`, `images.c`), written on
+  `user32`'s exports as a program's own controls would be. An image list keeps its pictures as
+  icons. The list and tree views, the toolbar and the rest are not here (WO-135).
 - **`comctl32`'s subclassing** (410 to 413): more than one procedure for a window, any of
   which may take itself or another off while a message is on its way through.
 - **Loading put off**: ResolveDelayLoadedAPI, which binds a function at its first call, and
@@ -1676,14 +1679,14 @@ handful of names; 104 of the 105 wanted one library that did not exist.
   printer, SetPriorityClass that only the normal class is there, and the tray takes no icon.
 
 **Wine's Notepad and WinVer run.** Notepad was typed into, saved its text through the dialog,
-and listed the file in the next one. Font, Find and Print are refused (WO-134). The Task Manager ends by itself, its status bar being one
-of the common controls (WO-135).
+and listed the file in the next one. Font, Find and Print are refused (WO-134). The Task Manager starts, with its
+menus, tabs and status bar; its pages are empty, being list views, and its figures are 0 (WO-135).
 
 What is not as Microsoft's: a stream does not turn LF into CR LF, whatever `_setmode`
 asks; only the C locale; strtod reads neither hexadecimal nor "inf"; %hhd takes a byte,
 as Microsoft documents, where Wine's prints the whole number.
 
-The cases are `win-ucrt.txt`, `win-ucrt-scan.txt`, `win-subclass.txt`, `win-filedlg.txt` and two in
+The cases are `win-ucrt.txt`, `win-ucrt-scan.txt`, `win-subclass.txt`, `win-status.txt`, `win-tab.txt`, `win-images.txt`, `win-filedlg.txt` and two in
 `win-ntrtl.txt`; hello.exe asks the built DLL for
 its arguments, environment, printf and `errno` at every boot. The programs themselves are
 tried by hand (WO-133).
