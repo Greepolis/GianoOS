@@ -54,4 +54,4 @@ is [next-steps.md](next-steps.md).
 | WO-133 | Programs of somebody else's (2027-01-02): of the 105 Wine ships, WineMine, Clock, Notepad and WinVer start and draw, and the others tried stop at a function we ... | open: the work of next-steps' Now |
 | WO-134 | `comdlg32` has Open and Save (2027-01-02); Font, Find and Replace and Print refuse, and a program goes on without them. Open and Save pick one file, have no ... | open |
 | WO-135 | `comctl32` has subclassing, the status bar, tabs, image lists, the header and the list view (2027-01-02), and none of its other classes: tree view, toolbar, ... | open: the toolbar and the tree view are next |
-| WO-136 | The list of processes tells no memory, handle or I/O count of any, and does not begin with Windows' idle process, so the Task Manager calls the first one that ... | open |
+| WO-136 | The list of processes tells no handle or I/O count of any, and for the most memory each ever had what it has now | open |

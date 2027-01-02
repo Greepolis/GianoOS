@@ -1667,7 +1667,9 @@ handful of names; 104 of the 105 wanted one library that did not exist.
   plain rows (WO-135). `DrawText` ends a text that does not fit in three dots.
 - **What a task manager asks of the system**: the time it started, each processor's time and the
   files' pages in memory (`NtQuerySystemInformation` 3, 8 and 21); `CascadeWindows` and `TileWindows`;
-  sizes as text, in Wine's own words for them (`StrFormatByteSizeW`, `StrFormatKBSizeW`).
+  sizes as text, in Wine's own words for them (`StrFormatByteSizeW`, `StrFormatKBSizeW`). The list
+  of processes begins with the idle one, as Windows' does, and says how much memory each has:
+  `vibeos_umem_size`, which `/proc` asks too.
 - **`comctl32`'s subclassing** (410 to 413): more than one procedure for a window, any of
   which may take itself or another off while a message is on its way through.
 - **Loading put off**: ResolveDelayLoadedAPI, which binds a function at its first call, and
@@ -1686,13 +1688,13 @@ handful of names; 104 of the 105 wanted one library that did not exist.
   printer, SetPriorityClass that only the normal class is there, and the tray takes no icon.
 
 **Wine's Notepad and WinVer run.** Notepad was typed into, saved its text through the dialog,
-and listed the file in the next one. Font, Find and Print are refused (WO-134). The Task Manager lists the machine's processes, Linux's too, and the memory in use (WO-136).
+and listed the file in the next one. Font, Find and Print are refused (WO-134). The Task Manager lists the machine's processes, Linux's too, what memory each has and how busy the machine is.
 
 What is not as Microsoft's: a stream does not turn LF into CR LF, whatever `_setmode`
 asks; only the C locale; strtod reads neither hexadecimal nor "inf"; %hhd takes a byte,
 as Microsoft documents, where Wine's prints the whole number.
 
-The cases are `win-ucrt.txt`, `win-ucrt-scan.txt`, `win-subclass.txt`, `win-status.txt`, `win-tab.txt`, `win-images.txt`, `win-header.txt`, `win-listview.txt`, `win-ellipsis.txt`, `win-arrange.txt`, `nt-system-figures.txt`, `win-filedlg.txt` and two in
+The cases are `win-ucrt.txt`, `win-ucrt-scan.txt`, `win-subclass.txt`, `win-status.txt`, `win-stock.txt`, `umem-size.txt`, `win-tab.txt`, `win-images.txt`, `win-header.txt`, `win-listview.txt`, `win-ellipsis.txt`, `win-arrange.txt`, `nt-system-figures.txt`, `win-filedlg.txt` and two in
 `win-ntrtl.txt`; hello.exe asks the built DLL for
 its arguments, environment, printf and `errno` at every boot. The programs themselves are
 tried by hand (WO-133).
