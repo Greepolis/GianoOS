@@ -53,6 +53,9 @@ static int32_t tab_in(const wch *s) {
     return i;
 }
 
+/* lfMenuFont: what SPI_GETNONCLIENTMETRICS says menus are written in. */
+static uint64_t menu_font(uint64_t dc) { return SelectObject(dc, GetStockObject(17)); }
+
 static int32_t wide_of(uint64_t dc, const wch *s, int32_t n) {
     urect_t r = {0, 0, 0, 0};
 
@@ -86,7 +89,7 @@ static void measure(uint64_t dc, uint64_t wnd, const mrow_t *m, int bar, upoint_
 
 /* Puts each row of a window's menu in its place, from 0, 0. A new column begins at a break. */
 static upoint_t lay_out(uint64_t h, uint64_t wnd) {
-    const uint64_t dc = GetDC(0);
+    const uint64_t dc = GetDC(0), was = menu_font(dc);
     const int32_t n = GetMenuItemCount(h);
     int32_t x = 0, tallest = 0, first = 0;
 
@@ -129,13 +132,14 @@ static upoint_t lay_out(uint64_t h, uint64_t wnd) {
         }
         first = i;
     }
+    (void)SelectObject(dc, was);
     (void)ReleaseDC(0, dc);
     return (upoint_t){x ? x : CHECK_W + ARROW_W, tallest ? tallest : ROW_H};
 }
 
 /* A bar's rows go on below where there is no more room. How high that makes it. */
 int32_t uh_menu_high(uint64_t h, uint64_t wnd, int32_t w) {
-    const uint64_t dc = GetDC(0);
+    const uint64_t dc = GetDC(0), was = menu_font(dc);
     const int32_t n = GetMenuItemCount(h);
     int32_t x = 0, y = 0, high = BAR_ROW;
 
@@ -159,6 +163,7 @@ int32_t uh_menu_high(uint64_t h, uint64_t wnd, int32_t w) {
         user_menu_place(h, i, &(urect_t){x, y, x + size.x, y + high});
         x += size.x;
     }
+    (void)SelectObject(dc, was);
     (void)ReleaseDC(0, dc);
     return y + high;
 }
@@ -205,6 +210,7 @@ static void draw_row(uint64_t dc, uint64_t h, uint64_t wnd, int32_t i, int hot, 
         (void)RestoreDC(dc, saved);
     } else {
         const int32_t tab = tab_in(m.text);
+        const uint64_t font = menu_font(dc);
         urect_t t = m.r;
         ubitmap_t b;
 
@@ -237,6 +243,7 @@ static void draw_row(uint64_t dc, uint64_t h, uint64_t wnd, int32_t i, int hot, 
         for (int32_t k = 0; !bar && m.sub && k < 4; k++) {
             fill(dc, m.r.right - 10 + k, (m.r.top + m.r.bottom) / 2 - 3 + k, m.r.right - 9 + k, (m.r.top + m.r.bottom) / 2 + 4 - k, ink);
         }
+        (void)SelectObject(dc, font);
     }
     uh_free(m.text);
 }

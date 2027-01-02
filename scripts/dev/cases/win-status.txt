@@ -38,3 +38,9 @@ static part_t *part_at(status_t *s, uint64_t i) { return i < MOST ? &s->part[i] 
     return (line > s->least ? line : s->least) + 2 * GAP;
 +++ new
     return line + 2 * GAP;
+
+### it writes in the system's font
+--- old
+    s->font = GetStockObject(17);   /* DEFAULT_GUI_FONT, until it is given another */
++++ new
+    s->font = GetStockObject(16);

@@ -90,6 +90,11 @@ static void status_bar(void) {
     r = inside(b);
     high = r.bottom - r.top;
     CHECK(high > 16 && is(r, 0, 200 - high, 300, 200), "at the bottom");
+    CHECK(SendMessageW(b, 0x31u, 0, 0) == (int64_t)GetStockObject(17), "in the font Windows has for it");
+    (void)SendMessageW(b, 0x30u, (int64_t)GetStockObject(16), 0);
+    CHECK(SendMessageW(b, 0x31u, 0, 0) == (int64_t)GetStockObject(16), "or another");
+    (void)SendMessageW(b, 0x30u, 0, 0);
+    CHECK(SendMessageW(b, 0x31u, 0, 0) == (int64_t)GetStockObject(17), "and its own again");
     CHECK(SendMessageW(b, 0x40Cu, 0, 0) == 5 && SendMessageW(b, 0x40Du, 0, (intptr_t)t) == 5 && same(t, u"Ready"), "its first text");
     CHECK(GetWindowTextW(b, t, 32) == 5 && same(t, u"Ready") && GetWindowTextW(b, t, 3) == 2 && same(t, u"Re"), "which is the window's");
     CHECK(SendMessageW(b, 0x406u, 4, (intptr_t)got) == 1 && got[0] == -1, "one part");

@@ -128,6 +128,8 @@ static void objects(void) {
     CHECK(SelectObject(g_dc, null) == 0, "nothing to select");
     font = CreateFontIndirectW(&lf);
     CHECK(GetObjectW(font, 92, out) == 92 && GetObjectA(font, 60, out) == 60 && out[28] == 'X' && out[29] == 0xE0, "a font, both ways");
+    CHECK(GetObjectA(GetStockObject(17), 60, out) == 60 && !strcmp((const char *)out + 28, "MS Shell Dlg") && out[27] == 0x22 &&
+          GetObjectA(GetStockObject(16), 60, out) == 60 && !strcmp((const char *)out + 28, "Spleen"), "the one of dialogs, and the fixed one");
     CHECK(GetObjectW(font, 92, (void *)16) == 0 && g_err == ERROR_NOACCESS, "nowhere to put it");
     CHECK(SelectObject(g_dc, font) == GetStockObject(SYSTEM_FONT) && DeleteObject(font), "a font selected");
     gone = (U)CreateSolidBrush(1);

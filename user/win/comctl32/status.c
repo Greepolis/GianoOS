@@ -132,9 +132,7 @@ static void paint(const status_t *s, uint64_t dc) {
 
     (void)GetClientRect(wnd, &all);
     (void)FillRect(dc, &all, brush ? brush : GetSysColorBrush(COLOR_FACE));
-    if (s->font) {
-        (void)SelectObject(dc, s->font);
-    }
+    (void)SelectObject(dc, s->font);
     (void)SetBkMode(dc, 1);
     (void)SetTextColor(dc, GetSysColor(18));
     if (s->simple) {
@@ -253,6 +251,7 @@ static int64_t create(uint64_t wnd) {
         return 0;
     }
     s->wnd = wnd;
+    s->font = GetStockObject(17);   /* DEFAULT_GUI_FONT, until it is given another */
     s->n = 1;
     s->back = ~0u;
     s->part[0].edge = -1;
@@ -352,7 +351,7 @@ static int64_t status_proc(uint64_t wnd, uint32_t msg, uint64_t wp, int64_t lp) 
         redraw(s);
         return 0;
     case WM_SETFONT:
-        s->font = wp;
+        s->font = wp ? wp : GetStockObject(17);
         place(s);
         redraw(s);
         return 0;

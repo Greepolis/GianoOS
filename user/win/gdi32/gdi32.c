@@ -87,7 +87,7 @@ gsurf_t *gdi_surface(int32_t w, int32_t h, int32_t stride, uint32_t bpp, int bot
 void gdi_start(void) {
     static const int32_t fonts[][2] = {{OEM_FIXED_FONT, 16}, {11, 16}, {12, 16}, {SYSTEM_FONT, 16}, {DEVICE_DEFAULT_FONT, 16},
                                        {SYSTEM_FIXED_FONT, 16}, {DEFAULT_GUI_FONT, -11}};
-    static const char face[] = "Spleen";
+    static const char fixed[] = "Spleen", dialogs[] = "MS Shell Dlg";
     static const uint32_t gray[5] = {0xFFFFFFu, 0xC0C0C0u, 0x808080u, 0x404040u, 0u};
 
     for (int i = 0; i <= BLACK_BRUSH; i++) {
@@ -118,11 +118,13 @@ void gdi_start(void) {
     g_stock[DEFAULT_BITMAP].surf = &g_dot;
     for (uint32_t i = 0; i < sizeof(fonts) / sizeof(fonts[0]); i++) {
         logfont_t *l = &g_stock[fonts[i][0]].u.font;
+        const int gui = fonts[i][0] == DEFAULT_GUI_FONT;   /* the one letters differ in width in */
+        const char *face = gui ? dialogs : fixed;
 
         g_stock[fonts[i][0]].type = OBJ_FONT;
         l->height = fonts[i][1];
         l->weight = 400;
-        l->pitch = 0x31;             /* FIXED_PITCH | FF_MODERN */
+        l->pitch = gui ? 0x22u : 0x31u;   /* VARIABLE_PITCH | FF_SWISS, FIXED_PITCH | FF_MODERN */
         for (uint32_t k = 0; face[k]; k++) {
             l->face[k] = (wch)face[k];
         }

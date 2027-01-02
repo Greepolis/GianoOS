@@ -1,0 +1,10 @@
+# gdi32's ready objects, broken; caught by the host test vibeos-gdi-host.
+#
+# Target source: user/win/gdi32/gdi32.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-window.sh gdi" python3 scripts/dev/sabotage.py user/win/gdi32/gdi32.c scripts/dev/cases/win-stock.txt
+
+### the dialogs' font is the fixed one
+--- old
+        const int gui = fonts[i][0] == DEFAULT_GUI_FONT;   /* the one letters differ in width in */
++++ new
+        const int gui = fonts[i][0] == 99;
