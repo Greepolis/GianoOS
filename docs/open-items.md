@@ -6,7 +6,7 @@ and closed in its own register, whose row is the record; re-run the script
 after changing one (`static-checks.sh` fails until you do). The order of work
 is [next-steps.md](next-steps.md).
 
-34 open in 2 registers.
+37 open in 2 registers.
 
 ## [Review findings tracker](implementation_progress/review_findings_tracker.md) - 18
 
@@ -31,7 +31,7 @@ is [next-steps.md](next-steps.md).
 | M-412 | (issue #331, 2026-12-30) The signature covers the loader, the kernel and `INIT.ELF`: a root partition changed with the machine off is believed, and so is an ... | open: a design of its own - a signed hash tree over the read-only system slot, ... |
 | M-435 | (internal, 2027-01-02) no network in VMware: it offers VMXNET3 and E1000 cards, and the kernel drives virtio's only | open: a driver, after alpha 2 |
 
-## [Windows personality: open items](implementation_progress/windows_open_items.md) - 16
+## [Windows personality: open items](implementation_progress/windows_open_items.md) - 19
 
 | ID | What | Status |
 |---|---|---|
@@ -51,3 +51,6 @@ is [next-steps.md](next-steps.md).
 | WO-130 | A Windows program's keyboard is en-US whatever layout the compositor has, because the keymap, which the display device passes on since 2027-01-02, is closed ... | open: the keymap |
 | WO-131 | The clipboard is there since W9 step 4 (2027-01-02), within a program and through the compositor. Left: only text goes between programs, and what was copied ... | open: low |
 | WO-132 | The title bar's menu is the compositor's: what a program adds to GetSystemMenu is kept, answered for and found by its accelerators, but nobody sees it (W9 step ... | open: low, few programs add to it |
+| WO-133 | Programs of somebody else's (2027-01-02): of the 105 Wine ships, WineMine, Clock, Notepad and WinVer start and draw, and the others tried stop at a function we ... | open: the work of next-steps' Now |
+| WO-134 | `comdlg32`'s dialogs refuse (2027-01-02): Open, Save, Font, Find and Replace, Print. A program goes on without them, so Notepad edits a text it cannot save | open: after the common controls, which a file dialog is made of |
+| WO-135 | `comctl32` has subclassing and none of its classes: status bar, toolbar, tabs, list and tree views, image lists. The Task Manager ends at its status bar | open: next |

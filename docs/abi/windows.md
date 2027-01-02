@@ -1625,3 +1625,61 @@ UpdateLayeredWindow, PrintWindow, and the cascading and tiling of windows are mi
 
 The cases are `user32-hook.txt`, `user32-misc.txt` and `user32-asked.txt`. In the guest, desk.exe
 makes a window through a hook and waits for an event, for nothing and for a timer.
+
+## Programs of somebody else's (from 2027-01-02)
+
+W9 was written against Wine's tests and a program of our own. The programs Wine ships -
+105 of them, real PE files - are the first not written for us. `windows-program.py`
+starts one on the desktop, takes a picture, and prints the name of the function that
+ended it. Nothing is fetched or shipped: the files are those of Ubuntu's `libwine`.
+
+Counting what all of them import said where to begin. `user32` and `gdi32` lacked a
+handful of names; 104 of the 105 wanted one library that did not exist.
+
+### ucrtbase.dll (2027-01-02)
+
+- The C runtime of every program built since 2015. It is `msvcrt`'s two sources again and
+  `user/win/ucrtbase/ucrtbase.c`, which is what Microsoft changed: a start that asks for
+  arguments and environment in pieces, and a printf and a scanf under everything, with
+  options. It exports the 108 names those programs import, less nine that want a file
+  descriptor of the program's own.
+- **The options were asked of Wine's library**, not guessed: what a short buffer answers
+  (-1, -2 or the whole length, with its NUL or without), and whether `%s` in a wide
+  function is wide. The answers are the host test's expected values.
+- **One scanner for two widths** (`crt_scan.h`), with the input's length and the `_s`
+  functions' room, which it used not to know.
+- **`errno` is each thread's own**, by static thread storage. `getenv` and `envp`, empty
+  since W2 in `msvcrt` too, hold the process's environment.
+
+**WineMine and Wine's Clock run**: started, drawn and alive, by their pictures
+(2027-01-02). Nobody has played a game to its end.
+
+### What Notepad and WinVer wanted (2027-01-02)
+
+- **Imports by number.** The loader gave every one of them a stub, though GetProcAddress
+  knew how to find them. A stub now says the number too: `comctl32.dll.#410`.
+- **`comctl32`'s subclassing** (410 to 413): more than one procedure for a window, any of
+  which may take itself or another off while a message is on its way through.
+- **Loading put off**: ResolveDelayLoadedAPI, which binds a function at its first call, and
+  DelayLoadFailureHook, which says which was not there.
+- ntdll's `_vsnprintf` (87 of the 105 import it), MulDiv, IsTextUnicode, ShellAbout as a
+  message box, and the string calls of `shlwapi`. Wine's answers are the ones hello.exe
+  wants at every boot.
+- CompareString orders as a dictionary: the letters first, and case only between texts that
+  are otherwise the same. It went by code unit, and the new check said so.
+- **Refusals in place of ends.** A missing function ends a program when it is called, and a
+  text with it. `comdlg32`'s dialogs say they could not be made, printing that there is no
+  printer, SetPriorityClass that only the normal class is there, and the tray takes no icon.
+
+**Wine's Notepad and WinVer run** (by their pictures). Notepad cannot open or save a file
+yet: that is the dialog (WO-134). The Task Manager ends by itself, its status bar being one
+of the common controls (WO-135).
+
+What is not as Microsoft's: a stream does not turn LF into CR LF, whatever `_setmode`
+asks; only the C locale; strtod reads neither hexadecimal nor "inf"; %hhd takes a byte,
+as Microsoft documents, where Wine's prints the whole number.
+
+The cases are `win-ucrt.txt`, `win-ucrt-scan.txt`, `win-subclass.txt` and two in
+`win-ntrtl.txt`; hello.exe asks the built DLL for
+its arguments, environment, printf and `errno` at every boot. The programs themselves are
+tried by hand (WO-133).
