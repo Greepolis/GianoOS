@@ -1499,6 +1499,9 @@ static int64_t from_head(view_t *v, nmheader_t *m) {
     return said;
 }
 
+/* The window's procedure: what Windows itself sends. The messages of a list's own
+ * (LVM_) are view_message's. A view that is told something may be destroyed by
+ * the one it tells, so whatever goes on after that asks view_of again. */
 static int64_t view_proc(uint64_t wnd, uint32_t msg, uint64_t wp, int64_t lp) {
     view_t *const v = view_of(wnd);
     const int32_t x = (int16_t)lp, y = (int16_t)(lp >> 16);
@@ -1513,7 +1516,7 @@ static int64_t view_proc(uint64_t wnd, uint32_t msg, uint64_t wp, int64_t lp) {
     switch (msg) {
     case WM_CREATE:
         begin(v);
-        return v->head ? 0 : -1;
+        return v->head ? 0 : -1;     /* without its header there is no list */
     case WM_DESTROY:                 /* while there is still a parent to tell of each */
         (void)empty(v);
         return 0;
@@ -1541,9 +1544,9 @@ static int64_t view_proc(uint64_t wnd, uint32_t msg, uint64_t wp, int64_t lp) {
         settle(v);
         return 0;
     case WM_ERASEBKGND:
-        return 1;
+        return 1;                    /* paint covers all of it, once, without a flicker */
     case WM_PAINT:
-        if (wp) {
+        if (wp) {                    /* a program's own DC to draw into */
             paint(v, wp);
         } else {
             (void)BeginPaint(wnd, &ps);
@@ -1566,6 +1569,7 @@ static int64_t view_proc(uint64_t wnd, uint32_t msg, uint64_t wp, int64_t lp) {
         press(v, x, y, (uint32_t)wp, 0);
         return 0;
     case WM_MOUSEMOVE:
+        /* Held down and moved by more than a shaking hand does: a drag. */
         if (v->pressed && (wp & 1u) && (x - v->press_x > 4 || v->press_x - x > 4 || y - v->press_y > 4 || v->press_y - y > 4)) {
             nmlist_t m = { .item = v->pressed - 1, .pt = { v->press_x, v->press_y } };
 
@@ -1577,6 +1581,7 @@ static int64_t view_proc(uint64_t wnd, uint32_t msg, uint64_t wp, int64_t lp) {
         released(v, x, y, (uint32_t)wp);
         return 0;
     case WM_LBUTTONDBLCLK:
+        /* The second press chooses as the first did; the row is then opened. */
         press(v, x, y, (uint32_t)wp, 0);
         if (view_of(wnd) == v) {
             v->pressed = 0;
@@ -1596,13 +1601,13 @@ static int64_t view_proc(uint64_t wnd, uint32_t msg, uint64_t wp, int64_t lp) {
     case WM_RBUTTONUP:
         return clicked(v, NM_RCLICK, x, y) ? 0 : DefWindowProcW(wnd, msg, wp, lp);
     case WM_MOUSEWHEEL:
-        scroll_to(v, v->top - (int16_t)(wp >> 16) * 3 / 120, v->left);
+        scroll_to(v, v->top - (int16_t)(wp >> 16) * 3 / 120, v->left);   /* three rows a notch */
         return 0;
     case WM_HSCROLL:
     case WM_VSCROLL:
         scroll_bar(v, msg == WM_VSCROLL, (uint32_t)wp & 0xFFFFu);
         return 0;
-    case WM_NOTIFY:
+    case WM_NOTIFY:                  /* the header's: a column dragged wider, or clicked */
         return lp && ((const nmhdr_t *)(intptr_t)lp)->from == v->head ? from_head(v, (nmheader_t *)(intptr_t)lp) : DefWindowProcW(wnd, msg, wp, lp);
     default:
         return view_message(v, msg, wp, lp);
