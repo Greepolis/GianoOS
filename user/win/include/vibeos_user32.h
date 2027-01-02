@@ -162,6 +162,8 @@ extern int32_t SetBkMode(uint64_t dc, int32_t mode), SaveDC(uint64_t dc), GetObj
 #define DT_NOCLIP     0x100u
 #define DT_CALCRECT   0x400u
 #define DT_NOPREFIX   0x800u
+#define DT_END_ELLIPSIS  0x8000u
+#define DT_WORD_ELLIPSIS 0x40000u
 
 typedef struct {
     uint32_t type, id, item, action, state;

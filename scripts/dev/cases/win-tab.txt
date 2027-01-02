@@ -47,3 +47,9 @@
         tab->extra[k] = ((const uint8_t *)i)[offsetof(tcitem_t, data) + (size_t)k];
 +++ new
         tab->extra[k] = k < 8 ? ((const uint8_t *)i)[offsetof(tcitem_t, data) + (size_t)k] : 0;
+
+### the tabs draw over the page that is on them
+--- old
+    (void)SetWindowLongPtrW(wnd, GWL_STYLE, GetWindowLongPtrW(wnd, GWL_STYLE) | (int64_t)WS_CLIPSIBLINGS);
++++ new
+    (void)GetWindowLongPtrW(wnd, GWL_STYLE);

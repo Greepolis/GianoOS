@@ -8,6 +8,7 @@ AllocateAndInitializeSid
 FreeSid
 InitializeSecurityDescriptor
 LookupPrivilegeValueA
+LookupPrivilegeValueW
 OpenProcessToken
 RegCloseKey
 RegConnectRegistryA
@@ -69,6 +70,7 @@ RegSetValueExW
 RegSetValueW
 RegUnLoadKeyA
 RegUnLoadKeyW
+RevertToSelf
 SetSecurityDescriptorDacl
 InitializeAcl
 GetFileSecurityW

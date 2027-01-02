@@ -62,6 +62,8 @@ void *GetProcessHeap(void) { return &g_live; }
 /* What only its controls call. */
 int status_start(void) { return 1; }
 int tab_start(void) { return 1; }
+int header_start(void) { return 1; }
+int listview_start(void) { return 1; }
 int32_t GetDlgCtrlID(uint64_t w) { (void)w; return 0; }
 uint64_t GetParent(uint64_t w) { (void)w; return 0; }
 int64_t SendMessageW(uint64_t w, uint32_t m, uint64_t wp, int64_t lp) { (void)w; (void)m; (void)wp; (void)lp; return 0; }

@@ -2562,6 +2562,24 @@ BOOL32 GetProcessAffinityMask(uint64_t h, uint64_t *process, uint64_t *system) {
     return 1;
 }
 
+/* To all of them is what it has; to some of them only a thread is kept. */
+BOOL32 SetProcessAffinityMask(uint64_t h, uint64_t mask) {
+    uint64_t now, all;
+
+    if (!GetProcessAffinityMask(h, &now, &all)) {
+        return 0;
+    }
+    set_error(!mask || (mask & ~all) ? ERROR_INVALID_PARAMETER : 50u /* ERROR_NOT_SUPPORTED */);
+    return mask == all;
+}
+
+/* Nothing counts what a process reads and writes, and no count is told for none. */
+BOOL32 GetProcessIoCounters(uint64_t h, uint64_t *six) {
+    (void)h, (void)six;
+    set_error(50u);
+    return 0;
+}
+
 typedef struct {
     uint64_t mask;
     uint16_t group, reserved[3];

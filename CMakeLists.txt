@@ -392,7 +392,7 @@ if(VIBEOS_BUILD_TESTS)
         add_test(NAME vibeos-subclass-host COMMAND vibeos_subclass_tests)
         # And its controls and dialogs, which are drawn with the DLL's own gdi32.
         add_executable(vibeos_dialog_tests tests/win/dialog_tests.c user/win/user32/window.c user/win/user32/paint.c
-            user/win/user32/controls.c user/win/user32/scroll.c user/win/user32/caret.c user/win/user32/edit.c user/win/user32/list.c user/win/user32/combo.c user/win/user32/menu.c user/win/user32/menuloop.c user/win/user32/clip.c user/win/user32/hook.c user/win/user32/misc.c user/win/user32/icon.c user/win/user32/system.c user/win/user32/dialog.c user/win/comdlg32/filedlg.c user/win/comctl32/comctl32.c user/win/comctl32/status.c user/win/comctl32/tab.c user/win/comctl32/images.c user/win/kernel32/con_input.c user/win/gdi32/gdi32.c
+            user/win/user32/controls.c user/win/user32/scroll.c user/win/user32/caret.c user/win/user32/edit.c user/win/user32/list.c user/win/user32/combo.c user/win/user32/menu.c user/win/user32/menuloop.c user/win/user32/clip.c user/win/user32/hook.c user/win/user32/misc.c user/win/user32/icon.c user/win/user32/system.c user/win/user32/dialog.c user/win/comdlg32/filedlg.c user/win/comctl32/comctl32.c user/win/comctl32/status.c user/win/comctl32/tab.c user/win/comctl32/images.c user/win/comctl32/header.c user/win/comctl32/listview.c user/win/kernel32/con_input.c user/win/gdi32/gdi32.c
             user/win/gdi32/dc.c user/win/gdi32/draw.c user/win/gdi32/ttf.c user/win/gdi32/fonts.c user/win/gdi32/fontinfo.c user/win/gdi32/raster.c kernel/io/font.c)
         target_include_directories(vibeos_dialog_tests PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/user/win/include)
@@ -1655,7 +1655,7 @@ if(VIBEOS_BUILD_KERNEL_IMAGE)
         foreach(VIBEOS_SMALL "api-ms-win-core-synch-l1-2-0|apiset/synch.c|apiset/synch.def|vibeos_synch_main"
                              "bcrypt|bcrypt/bcrypt.c|bcrypt/bcrypt.def|vibeos_bcrypt_main"
                              "bcryptprimitives|bcrypt/bcrypt.c|bcrypt/bcryptprimitives.def|vibeos_bcrypt_main"
-                             "comctl32|comctl32/comctl32.c+comctl32/status.c+comctl32/tab.c+comctl32/images.c|comctl32/comctl32.def|vibeos_comctl32_main"
+                             "comctl32|comctl32/comctl32.c+comctl32/status.c+comctl32/tab.c+comctl32/images.c+comctl32/header.c+comctl32/listview.c|comctl32/comctl32.def|vibeos_comctl32_main"
                              "comdlg32|comdlg32/comdlg32.c+comdlg32/filedlg.c|comdlg32/comdlg32.def|vibeos_comdlg32_main"
                              "shlwapi|shlwapi/shlwapi.c|shlwapi/shlwapi.def|vibeos_shlwapi_main")
             string(REPLACE "|" ";" VIBEOS_SMALL_F "${VIBEOS_SMALL}")

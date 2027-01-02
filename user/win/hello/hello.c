@@ -1403,9 +1403,26 @@ static const char *small_check(void) {
     int (*order)(const uint16_t *, const uint16_t *, int) = (void *)GetProcAddress(dll, "StrCmpNW");
     int (*print)(uint16_t *, int, const uint16_t *, ...) = (void *)GetProcAddress(dll, "wnsprintfW");
     int32_t (*unicode)(const void *, int, int32_t *) = (void *)GetProcAddress(adv, "IsTextUnicode");
-    uint16_t out[6] = { '#', '#', '#', '#', '#', '#' };
+    static const struct { int64_t size; const uint16_t *bytes, *kb; } sizes[] = {
+        { 0, u"0 bytes", u"0 KB" },           { 1023, u"1023 bytes", u"1 KB" },        { 1025, u"1.00 KB", u"2 KB" },
+        { 23506, u"22.9 KB", u"23 KB" },      { 1023999, u"999 KB", u"1,000 KB" },     { 1048575, u"0.99 MB", u"1,024 KB" },
+        { 2400016, u"2.28 MB", u"2,344 KB" }, { 1234567890123, u"1.12 TB", u"1,205,632,706 KB" },
+    };
+    const uint16_t *(*bytes)(int64_t, uint16_t *, uint32_t) = (void *)GetProcAddress(dll, "StrFormatByteSizeW");
+    const uint16_t *(*kilobytes)(int64_t, uint16_t *, uint32_t) = (void *)GetProcAddress(dll, "StrFormatKBSizeW");
+    uint16_t out[6] = { '#', '#', '#', '#', '#', '#' }, text[40];
     uint32_t i;
 
+    for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        if (!bytes || !kilobytes || order(bytes(sizes[i].size, text, 40), sizes[i].bytes, 40) ||
+            order(kilobytes(sizes[i].size, text, 40), sizes[i].kb, 40)) {
+            return "NT_HELLO_FAIL small_sizes\n";
+        }
+    }
+    if (kilobytes(2400016, out, 4) != out || out[2] != '3' || out[3] != 0 || out[4] != '#') {
+        return "NT_HELLO_FAIL small_size_cut\n";
+    }
+    out[0] = out[1] = out[2] = out[3] = '#';
     if (!muldiv || !name || !find || !last || !order || !print || !unicode) {
         return "NT_HELLO_FAIL small_load\n";
     }

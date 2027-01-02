@@ -837,3 +837,101 @@ ubool_t ShutdownBlockReasonCreate(uint64_t wnd, const wch *why) { (void)why; ret
 ubool_t ShutdownBlockReasonDestroy(uint64_t wnd) { return IsWindow(wnd); }
 void DisableProcessWindowsGhosting(void) { }
 uint32_t GetGuiResources(uint64_t process, uint32_t what) { (void)process, (void)what; return 0; }
+
+/* ---- windows put in order ------------------------------------------------------------------- */
+
+ubool_t IsWindowVisible(uint64_t wnd);
+ubool_t SystemParametersInfoW(uint32_t what, uint32_t arg, void *to, uint32_t how);
+ubool_t IsIconic(uint64_t wnd);
+ubool_t EnumWindows(enumproc_t fn, int64_t lp);
+ubool_t SetForegroundWindow(uint64_t wnd);
+int32_t GetSystemMetrics(int32_t what);
+
+typedef struct { uint64_t wnd[64]; uint32_t n; } gathered_t;
+
+static ubool_t gather(uint64_t wnd, int64_t lp) {
+    gathered_t *const g = (gathered_t *)(intptr_t)lp;
+
+    if (g->n < 64u && IsWindowVisible(wnd) && !IsIconic(wnd)) {
+        g->wnd[g->n++] = wnd;
+    }
+    return 1;
+}
+
+/* The windows named, or all there are; where, or all the room there is. */
+static uint32_t to_arrange(gathered_t *g, uint64_t parent, const urect_t **area, urect_t *all, uint32_t n, const uint64_t *kids) {
+    g->n = 0;
+    if (kids) {
+        for (uint32_t i = 0; i < n; i++) {
+            (void)gather(kids[i], (int64_t)(intptr_t)g);
+        }
+    } else if (parent) {
+        for (uint64_t w = GetWindow(parent, 5u); w; w = GetWindow(w, 2u)) {
+            (void)gather(w, (int64_t)(intptr_t)g);
+        }
+    } else {
+        (void)EnumWindows(gather, (int64_t)(intptr_t)g);
+    }
+    if (!*area) {
+        if (parent) {
+            (void)GetClientRect(parent, all);
+        } else {
+            (void)SystemParametersInfoW(48u /* SPI_GETWORKAREA */, 0, all, 0);
+        }
+        *area = all;
+    }
+    return g->n;
+}
+
+/* One behind the other, each lower and further right by a title's height; the first named is
+ * at the back. */
+uint16_t CascadeWindows(uint64_t parent, uint32_t how, const urect_t *area, uint32_t n, const uint64_t *kids) {
+    const int32_t step = GetSystemMetrics(4) + GetSystemMetrics(33);
+    gathered_t g;
+    urect_t all;
+
+    (void)how;
+    n = to_arrange(&g, parent, &area, &all, n, kids);
+    for (uint32_t i = 0; i < n; i++) {
+        const int32_t w = area->right - area->left, h = area->bottom - area->top, room = h / 3 / step + 1, at = (int32_t)i % room * step;
+
+        (void)SetWindowPos(g.wnd[i], 0, area->left + at, area->top + at, w * 2 / 3, h * 2 / 3, 0x10u);
+    }
+    return (uint16_t)n;
+}
+
+/* Side by side, or one above the other (MDITILE_HORIZONTAL): in as many rows as columns,
+ * nearly, and the last ones share what the others leave. */
+uint16_t TileWindows(uint64_t parent, uint32_t how, const urect_t *area, uint32_t n, const uint64_t *kids) {
+    gathered_t g;
+    urect_t all;
+    uint32_t lines = 1, i = 0;
+
+    n = to_arrange(&g, parent, &area, &all, n, kids);
+    while ((lines + 1u) * (lines + 1u) <= n) {
+        lines++;
+    }
+    for (uint32_t line = 0; line < lines && n; line++) {         /* of columns, or of rows */
+        const int across = (how & 1u) != 0u;
+        const uint32_t of = n / lines + (line >= lines - n % lines);
+        const int32_t w = area->right - area->left, h = area->bottom - area->top;
+
+        for (uint32_t k = 0; k < of; k++, i++) {
+            const int32_t a0 = (int32_t)((uint32_t)(across ? w : h) * line / lines), a1 = (int32_t)((uint32_t)(across ? w : h) * (line + 1u) / lines);
+            const int32_t b0 = (int32_t)((uint32_t)(across ? h : w) * k / of), b1 = (int32_t)((uint32_t)(across ? h : w) * (k + 1u) / of);
+
+            (void)SetWindowPos(g.wnd[i], 0, area->left + (across ? a0 : b0), area->top + (across ? b0 : a0), across ? a1 - a0 : b1 - b0, across ? b1 - b0 : a1 - a0, 0x14u);
+        }
+    }
+    return (uint16_t)n;
+}
+
+void SwitchToThisWindow(uint64_t wnd, ubool_t by_keys) {
+    (void)by_keys;
+    if (IsIconic(wnd)) {
+        (void)ShowWindow(wnd, 9);
+    }
+    (void)SetForegroundWindow(wnd);
+}
+
+ubool_t WinHelpW(uint64_t wnd, const wch *file, uint32_t what, uint64_t data) { (void)wnd, (void)file, (void)what, (void)data; return 0; }     /* there is no winhlp32 */

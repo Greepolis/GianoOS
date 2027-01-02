@@ -3,6 +3,8 @@ EXPORTS
 PathFindFileNameW
 StrCmpNIW
 StrCmpNW
+StrFormatByteSizeW
+StrFormatKBSizeW
 StrRStrIW
 StrStrIW
 StrStrW

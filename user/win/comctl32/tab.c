@@ -412,6 +412,8 @@ static int64_t create(uint64_t wnd) {
     t->pad_x = 6;
     t->pad_y = 3;
     (void)SetWindowLongPtrW(wnd, 0, (int64_t)(intptr_t)t);
+    /* A program puts its pages over the tabs, beside them in the tree: not drawn over. */
+    (void)SetWindowLongPtrW(wnd, GWL_STYLE, GetWindowLongPtrW(wnd, GWL_STYLE) | (int64_t)WS_CLIPSIBLINGS);
     return 1;
 }
 

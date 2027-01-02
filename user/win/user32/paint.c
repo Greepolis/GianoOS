@@ -342,6 +342,21 @@ static uint32_t one_line(uint64_t dc, const wch *s, uint32_t n, int32_t width, u
     return cut;
 }
 
+/* As much of a line as fits with three dots after it: one letter at the least. */
+static uint32_t shorten(uint64_t dc, wch *t, uint32_t n, int32_t wide) {
+    while (n) {
+        upoint_t size;
+
+        t[n] = t[n + 1u] = t[n + 2u] = '.';
+        (void)GetTextExtentPoint32W(dc, t, (int32_t)n + 3, &size);
+        if (size.x <= wide || n == 1u) {
+            return n + 3u;
+        }
+        n--;
+    }
+    return 0;
+}
+
 int32_t DrawTextW(uint64_t dc, const wch *s, int32_t count, urect_t *r, uint32_t flags) {
     uint32_t n = 0, mark, next, len, saved = 0;
     int32_t y, high, wide = 0;
@@ -354,7 +369,7 @@ int32_t DrawTextW(uint64_t dc, const wch *s, int32_t count, urect_t *r, uint32_t
     high = size.y;
     for (; count < 0 ? s[n] != 0u : n < (uint32_t)count; n++) {
     }
-    t = uh_alloc(((size_t)n * 8u + 1u) * sizeof(wch));
+    t = uh_alloc(((size_t)n * 8u + 4u) * sizeof(wch));
     if (!t) {
         return 0;
     }
@@ -373,6 +388,10 @@ int32_t DrawTextW(uint64_t dc, const wch *s, int32_t count, urect_t *r, uint32_t
         len = one_line(dc, t + at, n - at, r->right - r->left, flags, &next);
         size.x = 0;
         (void)GetTextExtentPoint32W(dc, t + at, (int32_t)len, &size);
+        if ((flags & (DT_END_ELLIPSIS | DT_WORD_ELLIPSIS)) && size.x > r->right - r->left && at + next >= n) {
+            len = shorten(dc, t + at, len, r->right - r->left);
+            (void)GetTextExtentPoint32W(dc, t + at, (int32_t)len, &size);
+        }
         wide = size.x > wide ? size.x : wide;
         if (!(flags & DT_CALCRECT)) {
             x = (flags & DT_RIGHT) ? r->right - size.x : (flags & DT_CENTER) ? r->left + (r->right - r->left - size.x) / 2 : x;

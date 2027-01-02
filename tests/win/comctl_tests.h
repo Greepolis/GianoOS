@@ -142,6 +142,22 @@ static int tab_is(uint64_t c, int32_t at, const wch *s, int64_t data) {
 }
 static int64_t sel(uint64_t c) { return SendMessageW(c, 0x130Bu, 0, 0); }
 
+/* A page beside the tabs in the tree and over them on the screen, as Task Manager's are. */
+static void page_over_tabs(void) {
+    const uint64_t o = owner(400, 300), c = CreateWindowExW(0, u"SysTabControl32", u"", WS_CHILD | WS_VISIBLE, 10, 10, 200, 150, o, 5, 0, 0);
+    const uint64_t page = CreateWindowExW(0, u"Static", u"HHHH", WS_CHILD | WS_VISIBLE, 30, 60, 100, 40, o, 6, 0, 0);
+    uint32_t before;
+
+    (void)put_tab(c, 0, u"One", 1);
+    (void)SetWindowPos(page, 0, 0, 0, 0, 0, 3u);
+    pump(0);
+    before = count(page, 0, 0, 0, 100, 40);
+    (void)InvalidateRect(c, 0, 0);
+    pump(0);
+    CHECK(before > 10 && count(page, 0, 0, 0, 100, 40) == before, "a page over the tabs is not drawn over: %u", before);
+    (void)DestroyWindow(o);
+}
+
 static void tabs(void) {
     const uint64_t o = owner(400, 300), c = CreateWindowExW(0, u"SysTabControl32", u"", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 10, 10, 200, 150, o, 5, 0, 0);
     struct { upoint_t p; uint32_t flags; } hit;
@@ -256,11 +272,19 @@ static void image_lists(void) {
     (void)DeleteObject(strip), (void)DeleteObject(on), (void)DeleteObject(red), (void)DeleteObject(blue), (void)DeleteObject(pink), (void)DeleteObject(green);
 }
 
-static void common_controls(void) {
-    const uint32_t tab[2] = {8, 8}, lists[2] = {8, 1};
+#include "listview_tests.h"
 
-    CHECK(InitCommonControlsEx(tab) && !InitCommonControlsEx(lists), "what there is, and what there is not");
+static void common_controls(void) {
+    const uint32_t tab[2] = {8, 8}, trees[2] = {8, 2};
+
+    CHECK(InitCommonControlsEx(tab) && !InitCommonControlsEx(trees), "what there is, and what there is not");
     status_bar();
     tabs();
+    page_over_tabs();
     image_lists();
+    cut_texts();
+    header();
+    list_view();
+    virtual_list();
+    in_order();
 }

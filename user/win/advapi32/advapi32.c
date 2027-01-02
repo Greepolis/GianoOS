@@ -1891,6 +1891,20 @@ BOOL32 LookupPrivilegeValueA(const char *system, const char *name, uint64_t *lui
     return 0;
 }
 
+BOOL32 LookupPrivilegeValueW(const vibeos_wchar_t *system, const vibeos_wchar_t *name, uint64_t *luid) {
+    char n[64];
+    uint32_t i;
+
+    for (i = 0; name && name[i] && i + 1u < sizeof(n); i++) {
+        n[i] = name[i] < 0x80u ? (char)name[i] : '?';        /* their names are plain letters */
+    }
+    n[i] = 0;
+    return LookupPrivilegeValueA(system && system[0] ? "?" : 0, name ? n : 0, luid);
+}
+
+/* No thread is anybody else here, so each is itself already. */
+BOOL32 RevertToSelf(void) { return 1; }
+
 BOOL32 OpenProcessToken(uint64_t process, uint32_t access, uint64_t *token) {
     (void)process;
     (void)access;

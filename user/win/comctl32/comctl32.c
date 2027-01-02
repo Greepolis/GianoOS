@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* comctl32.dll: window subclassing, and what starts its controls. The status bar, the tabs
- * and the image lists have a file each; a program that makes a toolbar or a list view is
- * told by CreateWindowEx that there is no such class, and the Ex call, which names the ones
+/* comctl32.dll: window subclassing, and what starts its controls. The status bar, the tabs,
+ * the header, the list view and the image lists have a file each; a program that makes a
+ * toolbar or a tree view is told by CreateWindowEx that there is no such class, and the Ex call, which names the ones
  * it wants, says no (WO-135). */
 
 #include "comctl32.h"
@@ -96,7 +96,7 @@ int controls_ready(void) {
     static int ready;
 
     if (!ready) {
-        ready = status_start() && tab_start();
+        ready = status_start() && tab_start() && header_start() && listview_start();
     }
     return ready;
 }
@@ -104,8 +104,8 @@ int controls_ready(void) {
 void InitCommonControls(void) { (void)controls_ready(); }
 
 int32_t InitCommonControlsEx(const uint32_t *which) {
-    /* ICC_TAB_CLASSES, and ICC_STANDARD_CLASSES: user32's own, a button, an edit control. */
-    return which && which[0] >= 8u && (which[1] & ~0x4008u) == 0 && controls_ready();
+    /* ICC_LISTVIEW_CLASSES and ICC_TAB_CLASSES, and ICC_STANDARD_CLASSES: user32's own. */
+    return which && which[0] >= 8u && (which[1] & ~0x4009u) == 0 && controls_ready();
 }
 
 /* ---- more than one procedure for a window -----------------------------------------------

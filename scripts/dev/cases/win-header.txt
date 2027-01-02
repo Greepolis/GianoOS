@@ -1,0 +1,46 @@
+# comctl32's header, broken; caught by the host test vibeos-dialog-host.
+#
+# Target source: user/win/comctl32/header.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-window.sh dialog" python3 scripts/dev/sabotage.py user/win/comctl32/header.c scripts/dev/cases/win-header.txt
+
+### the line that is dragged is the column's after it
+--- old
+            *flags = h->col[i].w ? 4u : 8u;          /* HHT_ONDIVIDER, HHT_ONDIVOPEN */
+            return i;
++++ new
+            *flags = h->col[i].w ? 4u : 8u;          /* HHT_ONDIVIDER, HHT_ONDIVOPEN */
+            return i ? i - 1 : 0;
+
+### a click counts wherever it is let go
+--- old
+    } else if (clicked && in) {
++++ new
+    } else if (clicked && (in || 1)) {
+
+### the owner's no to a drag is not heard
+--- old
+    if (!tell(h, HDN_BEGINTRACKW, i, &about) && header_of(wnd) == h
++++ new
+    if ((tell(h, HDN_BEGINTRACKW, i, &about), 1) && header_of(wnd) == h
+
+### an order may name a column twice
+--- old
+        if (k == h->n) {
+            return 0;
++++ new
+        if (k == h->n) {
+            continue;
+
+### one that goes leaves the numbers after it
+--- old
+h->order[to++] = h->order[k] - (h->order[k] > (int32_t)at);
++++ new
+h->order[to++] = h->order[k];
+
+### columns are where their number is, not their order
+--- old
+    while (h->order[at] != i) {
+        x += h->col[h->order[at++]].w;
++++ new
+    while (at != i) {
+        x += h->col[at++].w;

@@ -475,7 +475,11 @@ EXPORTS
     VkKeyScanW
     WaitForInputIdle
     WaitMessage
+    WinHelpW
     WindowFromPoint
+    CascadeWindows
+    TileWindows
+    SwitchToThisWindow
     wsprintfA
     wsprintfW
     wvsprintfA

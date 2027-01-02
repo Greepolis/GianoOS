@@ -1,0 +1,111 @@
+# comctl32's list view, broken; caught by the host test vibeos-dialog-host.
+#
+# Target source: user/win/comctl32/listview.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-window.sh dialog" python3 scripts/dev/sabotage.py user/win/comctl32/listview.c scripts/dev/cases/win-listview.txt
+
+### two rows may have the keyboard
+--- old
+if (before >= 0 && before < v->n && !set_state(v, before, 0, FOCUSED)) {
++++ new
+if (before >= 0 && before < v->n && !set_state(v, before, FOCUSED, FOCUSED)) {
+
+### the owner's no to a change is not heard
+--- old
+if (!is_virtual(v) && tell(v, LVN_ITEMCHANGING, i, 0, now, was, LVIF_STATE)) {
++++ new
+if (!is_virtual(v) && tell(v, LVN_ITEMCHANGING, i, 0, now, was, LVIF_STATE) && 0) {
+
+### the chosen ones are not counted down
+--- old
+v->chosen += (int32_t)((now & SELECTED) != 0u) - (int32_t)((was & SELECTED) != 0u);
++++ new
+v->chosen += (int32_t)((now & SELECTED) != 0u);
+
+### a range with shift begins anew
+--- old
+        (void)choose(v, v->mark, i, (keys & 8u) != 0u);
++++ new
+        (void)choose(v, i, i, (keys & 8u) != 0u);
+
+### beside the rows nothing is let go
+--- old
+        if (!(keys & 12u)) {
+            (void)choose(v, -1, -2, 0);
++++ new
+        if (!(keys & 12u)) {
+            (void)choose(v, -1, -2, 1);
+
+### a virtual list is asked for every row
+--- old
+i < v->n && i <= last; i++) {
+        int64_t said
++++ new
+i < v->n; i++) {
+        int64_t said
+
+### the page is a row too long
+--- old
+i >= v->top + p ? i - p + 1 : v->top, v->left);
++++ new
+i >= v->top + p ? i - p : v->top, v->left);
+
+### the header does not go with its rows
+--- old
+(void)SetWindowPos(v->head, 0, -v->left, 0,
++++ new
+(void)SetWindowPos(v->head, 0, 0, 0,
+
+### equal rows change places when sorted
+--- old
+, with) > 0);
++++ new
+, with) >= 0);
+
+### sorted, the keyboard stays at its number
+--- old
+        v->at = a[i] == at ? i : v->at;
+
++++ new
+        v->at = at;
+
+
+### the owner's colour for a row is not used
+--- old
+            back = of.back;
+            text = of.text;
+        }
++++ new
+            back = of.back;
+            text = of.text;
+        }
+        text = v->text;
+
+### a row that goes is not told of
+--- old
+    (void)tell(v, LVN_DELETEITEM, (int32_t)i, 0, 0, 0, 0);
++++ new
+    (void)i;
+
+### a text beside the first column is in the row
+--- old
+if (sub && !by_column && !(v->ex & EX_FULLROWSELECT)) {
++++ new
+if (sub && !by_column && !(v->ex & EX_FULLROWSELECT) && 0) {
+
+### a text that is to the right is drawn to the left
+--- old
+DT_END_ELLIPSIS | side[fmt]);
++++ new
+DT_END_ELLIPSIS | side[fmt] * 0u);
+
+### a list for one keeps the one before
+--- old
+if (i >= 0 && (style_of(v) & LVS_SINGLESEL) && (s->state
++++ new
+if (i >= 0 && (style_of(v) & LVS_SINGLESEL & 0u) && (s->state
+
+### a box does not tick
+--- old
+k == 1u ? 0x2000u : 0x1000u, STATEIMAGE
++++ new
+k == 1u ? 0x1000u : 0x1000u, STATEIMAGE

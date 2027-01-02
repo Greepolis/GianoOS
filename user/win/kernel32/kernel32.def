@@ -554,6 +554,8 @@ ConvertThreadToFiberEx
 ConvertFiberToThread
 GetProcessTimes
 GetProcessAffinityMask
+GetProcessIoCounters
+SetProcessAffinityMask
 GetThreadGroupAffinity
 SetThreadGroupAffinity
 SetThreadIdealProcessor
