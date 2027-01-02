@@ -188,7 +188,7 @@ static void list_view(void) {
     lvi_t i = {.sub = 1, .text = (void *)(uintptr_t)u"12 kB"};
     struct { upoint_t p; uint32_t flags; int32_t item, sub, group; } h = {{20, 0}, 0, 0, 0, 0};
     struct { uint32_t flags; const void *text; int64_t data; upoint_t pt; uint32_t vk; } f = {8, u"th", 30, {0, 0}, 0};
-    urect_t r, one;
+    urect_t r = {0, 0, 0, 0}, one = {0, 0, 0, 0};     /* which one is asked for is in its left: all of it */
     uint32_t seen;
 
     CHECK(v && head && LV(4, 0, 0) == 0 && LV(12, -1, 2) == -1, "made, and empty");
