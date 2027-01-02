@@ -67,10 +67,21 @@ static void say(const char *s) {
  * prefix, and the line is the thing read. */
 static __attribute__((noreturn)) void give_up(const char *dll, const char *what,
                                               NTSTATUS_T status) {
-    char line[256];
+    char line[256], number[8];
+    uint32_t ordinal = (uint32_t)(uintptr_t)what;
     const char *parts[5];
     uint32_t n = 0, i, k;
 
+    if (((uintptr_t)what >> 16) == 0u) {    /* an import by number: dll.#410 */
+        k = sizeof(number) - 1u;
+        number[k] = 0;
+        do {
+            number[--k] = (char)('0' + ordinal % 10u);
+            ordinal /= 10u;
+        } while (ordinal);
+        number[--k] = '#';
+        what = number + k;
+    }
     parts[0] = "unimplemented: ";
     parts[1] = dll;
     parts[2] = ".";
@@ -212,6 +223,23 @@ static uint64_t pe_export_depth(uint64_t base, const char *name, uint32_t depth)
 
 static uint64_t pe_export(uint64_t base, const char *name) {
     return pe_export_depth(base, name, 0u);
+}
+
+/* By number. A forwarder found this way is an address inside the export directory - a
+ * string, not code - and is not exported rather than handed out as a function. */
+static uint64_t pe_export_ordinal(uint64_t base, uint32_t ordinal) {
+    uint32_t size = 0, rva = pe_dir(base, 0u, &size), first, f;
+    const uint64_t dir = base + rva;
+
+    if (rva == 0u) {
+        return 0;
+    }
+    first = rd32(dir + 16u);    /* Base, then NumberOfFunctions */
+    if (ordinal < first || ordinal - first >= rd32(dir + 20u)) {
+        return 0;
+    }
+    f = rd32(base + rd32(dir + 28u) + (ordinal - first) * 4u);
+    return f == 0u || (f >= rva && f < rva + size) ? 0 : base + f;
 }
 
 /* ---- the stubs a missing function is bound to ---------------------------------------- */
@@ -788,7 +816,7 @@ static void resolve_imports(uint64_t base) {
         for (;; lookup += 8u, iat += 8u) {
             uint64_t thunk = vibeos_nt_rd64(lookup);
             uint64_t at = 0;
-            const char *fn = "(by ordinal)";
+            const char *fn = (const char *)(uintptr_t)(thunk & 0xFFFFu);
 
             if (thunk == 0u) {
                 break;
@@ -797,6 +825,8 @@ static void resolve_imports(uint64_t base) {
                 /* IMAGE_IMPORT_BY_NAME: a hint, then the name. */
                 fn = (const char *)(uintptr_t)(base + (uint32_t)thunk + 2u);
                 at = pe_export(from, fn);
+            } else {
+                at = pe_export_ordinal(from, (uint32_t)thunk & 0xFFFFu);
             }
             *(volatile uint64_t *)(uintptr_t)iat = at ? at : stub_for(dll, fn);
         }
@@ -1036,9 +1066,7 @@ static int is_module(uint64_t base) {
 }
 
 /* LdrGetProcedureAddress(Module, Name, Ordinal, Address): by name if Name is
- * given, by ordinal otherwise. A forwarder by name is followed (pe_export);
- * by ordinal it is still an address inside the export directory - a string,
- * not code - and is refused rather than handed out as a function. */
+ * given, by ordinal otherwise. A forwarder by name is followed (pe_export). */
 NTSTATUS_T LdrGetProcedureAddress(void *module,
                                   const vibeos_astring_t *name,
                                   uint32_t ordinal, void **address) {
@@ -1071,13 +1099,7 @@ NTSTATUS_T LdrGetProcedureAddress(void *module,
         at = pe_export(base, buf);
         loader_unlock();
     } else {
-        uint64_t dir = base + rva;
-        uint32_t first = rd32(dir + 16u), count = rd32(dir + 20u);   /* Base, NumberOfFunctions */
-
-        if (ordinal >= first && ordinal - first < count) {
-            uint32_t f = rd32(base + rd32(dir + 28u) + (ordinal - first) * 4u);
-            at = f ? base + f : 0;
-        }
+        at = pe_export_ordinal(base, ordinal);
     }
     if (!at || (at >= base + rva && at < base + rva + size)) {
         return VIBEOS_STATUS_PROCEDURE_NOT_FOUND;
