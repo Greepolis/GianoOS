@@ -231,12 +231,12 @@ static int SCAN_NAME(const SCAN_CH *s, const SCAN_CH *end, const SCAN_CH *f, uns
             if (*f == ']') { set[(uint8_t)']'] = 1; f++; }
             while (*f && *f != ']') {
                 if (f[1] == '-' && f[2] && f[2] != ']') {
-                    int a = (int)f[0], b = (int)f[2];
-                    for (k = a; k <= b && k < 256; k++) set[k] = 1;
+                    const int b = f[2] < 255 ? (int)f[2] : 255;
+                    for (k = (int)f[0]; k <= b; k++) set[k] = 1;
                     f += 3;
                 } else {
                     k = (int)*f;
-                    if (k < 256) set[k] = 1;
+                    if (k == (k & 0xFF)) set[k] = 1;
                     f++;
                 }
             }

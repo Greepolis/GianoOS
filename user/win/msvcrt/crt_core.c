@@ -1834,11 +1834,11 @@ static void utf8_byte(size_t *n, char **out, uint32_t b) {
 size_t vc_utf8_from_wide(char *out, const uint16_t *s) {
     size_t n = 0;
 
-    for (; *s; s++) {
-        uint32_t c = *s;
+    while (*s) {
+        uint32_t c = *s++;
 
-        if (c >= 0xD800u && c < 0xDC00u && s[1] >= 0xDC00u && s[1] < 0xE000u) {
-            c = 0x10000u + ((c - 0xD800u) << 10) + (*++s - 0xDC00u);
+        if (c >= 0xD800u && c < 0xDC00u && *s >= 0xDC00u && *s < 0xE000u) {
+            c = 0x10000u + ((c - 0xD800u) << 10) + (*s++ - 0xDC00u);
         } else if (c >= 0xD800u && c < 0xE000u) {
             c = 0xFFFDu;
         }
