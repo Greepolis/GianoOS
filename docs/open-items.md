@@ -6,7 +6,7 @@ and closed in its own register, whose row is the record; re-run the script
 after changing one (`static-checks.sh` fails until you do). The order of work
 is [next-steps.md](next-steps.md).
 
-37 open in 2 registers.
+38 open in 2 registers.
 
 ## [Review findings tracker](implementation_progress/review_findings_tracker.md) - 18
 
@@ -31,7 +31,7 @@ is [next-steps.md](next-steps.md).
 | M-412 | (issue #331, 2026-12-30) The signature covers the loader, the kernel and `INIT.ELF`: a root partition changed with the machine off is believed, and so is an ... | open: a design of its own - a signed hash tree over the read-only system slot, ... |
 | M-435 | (internal, 2027-01-02) no network in VMware: it offers VMXNET3 and E1000 cards, and the kernel drives virtio's only | open: a driver, after alpha 2 |
 
-## [Windows personality: open items](implementation_progress/windows_open_items.md) - 19
+## [Windows personality: open items](implementation_progress/windows_open_items.md) - 20
 
 | ID | What | Status |
 |---|---|---|
@@ -53,4 +53,5 @@ is [next-steps.md](next-steps.md).
 | WO-132 | The title bar's menu is the compositor's: what a program adds to GetSystemMenu is kept, answered for and found by its accelerators, but nobody sees it (W9 step ... | open: low, few programs add to it |
 | WO-133 | Programs of somebody else's (2027-01-02): of the 105 Wine ships, WineMine, Clock, Notepad and WinVer start and draw, and the others tried stop at a function we ... | open: the work of next-steps' Now |
 | WO-134 | `comdlg32` has Open and Save (2027-01-02); Font, Find and Replace and Print refuse, and a program goes on without them. Open and Save pick one file, have no ... | open |
-| WO-135 | `comctl32` has subclassing, the status bar, tabs and image lists (2027-01-02), and none of its other classes: list and tree views, header, toolbar, tooltips, ... | open: the list view is next |
+| WO-135 | `comctl32` has subclassing, the status bar, tabs, image lists, the header and the list view (2027-01-02), and none of its other classes: tree view, toolbar, ... | open: the toolbar and the tree view are next |
+| WO-136 | The list of processes tells no memory, handle or I/O count of any, and does not begin with Windows' idle process, so the Task Manager calls the first one that ... | open |
