@@ -2743,6 +2743,24 @@ static long meminfo_kb(const char *text, const char *name) {
     return strncmp(p, " kB\n", 4) == 0 ? v : -1;
 }
 
+/* Another process's memory in /proc: five pages asked for, two touched. */
+static void t_procfs_other(void) {
+    const int me = fresh(163), other = kf_spawn(164, 164);
+    unsigned long size = 0, rss = 0;
+    char text[64], *end;
+    long at, n;
+
+    kf_set_current(other);
+    at = sys(9, 0, 0x5000u, 3, 0x22u, (uint64_t)-1, 0, 0);
+    expect(at > 0 && kf_poke((uint64_t)at, "x", 1) == 0 && kf_poke((uint64_t)at + 0x3000u, "x", 1) == 0, "its memory");
+    kf_set_current(me);
+    memset(text, 0, sizeof(text));
+    n = read_whole("/proc/164/statm", text, sizeof(text) - 1);
+    size = strtoul(text, &end, 10);
+    rss = strtoul(end, 0, 10);
+    expect(n > 0 && size == 5u && rss == 2u, "/proc/<pid>/statm of another counts its pages");
+}
+
 static void t_procfs(void) {
     uint64_t buf, st = 0;
     char text[600];
@@ -11037,6 +11055,7 @@ static void (*const g_handler_groups[])(void) = {
     t_mq_len_unsigned,
     t_fork_snapshot_and_groups,
     t_procfs,
+    t_procfs_other,
     t_open_own_pipe,
     t_sa_restart,
     t_signals_l2,

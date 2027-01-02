@@ -10,9 +10,8 @@
  * the scheduler's lock - and then held by a reference taken there, which exit
  * cannot pull away: it clears a task's pointer to its state under that lock
  * before it gives its own reference back. Its regions are walked under its
- * own address-space lock. Its page tables are not walked at all: they go with
- * the address space, earlier in exit, and nothing here can hold them, so the
- * resident size is the asking process's own and 0 for any other. */
+ * own address-space lock, and its page tables while they are held for it
+ * (vibeos_umem_size): they go with the address space, earlier in exit. */
 
 #include "linux_internal.h"
 #include "vibeos/procfs.h"
@@ -21,6 +20,7 @@
 #include "vibeos/random.h"
 #include "vibeos/account.h"
 #include "vibeos/task_stats.h"
+#include "vibeos/umem.h"
 
 #define SRC_USER_HZ 100u
 
@@ -92,9 +92,10 @@ static uint64_t src_sigset(uint64_t kernel_set) {
 static int src_proc(uint32_t pid, vibeos_procfs_proc_t *out) {
     vibeos_procstate_t *ps;
     const vibeos_task_t *t, *th;
-    int s, ts, me = ks_current();
+    vibeos_umem_size_t size;
+    int s, ts, size_of, rc, me = ks_current();
     uint64_t cpu, user;
-    uint32_t i, threads = 0;
+    uint32_t i, size_seq, threads = 0;
     int running = 0, stopped = 0, nice;
 
     for (i = 0; i < sizeof(*out); i++) {
@@ -166,6 +167,10 @@ static int src_proc(uint32_t pid, vibeos_procfs_proc_t *out) {
     /* The thread's own reference: they share one state, and a leader that has
      * ended has let go of its pointer to it while its threads have not. */
     ps = linux_ps_hold(ts);
+    /* A leader that has ended has no address space left: one that asks about
+     * its own process is a thread that has. */
+    size_of = me >= 0 && ks_id(me)->tgid == t->tgid ? me : ts;
+    size_seq = ks_seq(size_of);
     /* Nice and CPU time while the slot is still the task asked about: after
      * the unlock it can end and be reused, and these read the slot (#248). */
     nice = ks_task_nice(ts);
@@ -213,44 +218,11 @@ static int src_proc(uint32_t pid, vibeos_procfs_proc_t *out) {
         }
     }
     ks_unlock(&ps->files_lock);
-    if (ks_mm_lock_other(ps) != 0) {
-        ks_procstate_put(ps);
-        return -VIBEOS_EINTR;   /* its holder is not ours to wait out (M-316) */
-    }
-    {
-        const vibeos_vma_t *v;
-        uint32_t n = 0;
-
-        for (v = ps->mm->vmas.head; v && n < 4096u; v = v->next, n++) {
-            out->vsize += v->len;
-        }
-    }
-    /* Resident pages, for the asking process only: its own page tables are
-     * the ones nothing can take away while it asks. */
-    if (me >= 0 && ks_id(me)->tgid == out->tgid) {
-        vibeos_vmspace_t vm = ks_vm(me);
-        const vibeos_vma_t *v;
-        uint32_t n = 0;
-
-        for (v = ps->mm->vmas.head; v && n < 4096u; v = v->next, n++) {
-            uint64_t va;
-            for (va = v->base; va < v->base + v->len && out->rss < (1ull << 20); va += 4096u) {
-                const uint64_t nx = vibeos_vmspace_next_table(&vm, va);
-
-                if (nx != va) {   /* nothing touched as far as there */
-                    if (nx == 0u) {
-                        break;
-                    }
-                    va = nx - 4096u;
-                    continue;
-                }
-                out->rss += vibeos_vmspace_resident(&vm, va) == 1 ? 1u : 0u;
-            }
-        }
-    }
-    ks_mm_unlock(ps);
+    rc = vibeos_umem_size(ps, size_of, size_seq, &size);
+    out->vsize = size.bytes;
+    out->rss = size.resident;
     ks_procstate_put(ps);
-    return 0;
+    return rc;
 }
 
 static uint32_t src_next_pid(uint32_t after) {

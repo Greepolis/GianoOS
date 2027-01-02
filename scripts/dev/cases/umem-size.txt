@@ -1,0 +1,24 @@
+# How much memory a process has, asked from another, broken; caught by the host tests of both personalities.
+#
+# Target source: kernel/abi/mem/umem.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-host-quick.sh" python3 scripts/dev/sabotage.py kernel/abi/mem/umem.c scripts/dev/cases/umem-size.txt
+
+### a page nobody touched counts
+--- old
+        pages += vibeos_vmspace_resident(v, va) == 1 ? 1u : 0u;
++++ new
+        pages += vibeos_vmspace_resident(v, va) <= 1 ? 1u : 0u;
+
+### the other's tables are never let go
+--- old
+    ks_mm_unlock(ps);
+    if (pin >= 0) {
++++ new
+    ks_mm_unlock(ps);
+    if (pin > 0) {
+
+### a region counts for half its length
+--- old
+        out->bytes += r->len;
++++ new
+        out->bytes = r->len / 2u;

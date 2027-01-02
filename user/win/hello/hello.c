@@ -1561,7 +1561,13 @@ static const char *toolhelp_check(void) {
     int32_t more;
 
     e[0] = 568u;
+    if (!Process32FirstW(s, e) || e[2] != 0u || exe[0] != '[') {
+        return "NT_HELLO_FAIL k32_toolhelp_idle_first\n";
+    }
     for (more = Process32FirstW(s, e); more; more = Process32NextW(s, e)) {
+        if (exe[0] == 0) {
+            return "NT_HELLO_FAIL k32_toolhelp_no_name\n";
+        }
         if (e[2] == me) {
             mine++;
             n = e[7] >= 1u && exe[0] != 0 && exe[0] != '/' && exe[0] != '\\';

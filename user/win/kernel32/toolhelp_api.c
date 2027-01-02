@@ -204,6 +204,10 @@ static void put_process(const uint8_t *p, process_t *e) {
     e->threads = rd32_at(p, VIBEOS_NT_SPROC_THREADS);
     e->parent = rd32_at(p, VIBEOS_NT_SPROC_PARENT);
     e->priority = (int32_t)rd32_at(p, VIBEOS_NT_SPROC_PRIORITY);
+    if (e->pid == 0u) {   /* the one without a name has this one here */
+        name = u"[System Process]";
+        units = 16u;
+    }
     for (i = 0; i < units && i + 1u < PATH_UNITS; i++) {
         e->exe[i] = name[i];
     }

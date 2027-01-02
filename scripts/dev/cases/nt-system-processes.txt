@@ -36,9 +36,11 @@ s == VIBEOS_TASK_SETUP ||
 
 ### no record says where the next one is
 --- old
-        if (last != 0xFFFFFFFFu && need <= len) {
+        if (need <= len) {
+            const uint32_t next = at - last;
 +++ new
         if (0) {
+            const uint32_t next = at - last;
 
 ### the name keeps its directory
 --- old

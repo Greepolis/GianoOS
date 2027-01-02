@@ -426,6 +426,10 @@ typedef struct {
 #define VIBEOS_NT_SPROC_PRIORITY     72u
 #define VIBEOS_NT_SPROC_PID          80u
 #define VIBEOS_NT_SPROC_PARENT       88u
+#define VIBEOS_NT_SPROC_PEAK_VIRTUAL 112u   /* VM_COUNTERS, from here on */
+#define VIBEOS_NT_SPROC_VIRTUAL     120u
+#define VIBEOS_NT_SPROC_PEAK_WORKING 136u
+#define VIBEOS_NT_SPROC_WORKING     144u
 #define VIBEOS_NT_SPROC_SIZE        256u
 #define VIBEOS_NT_STHREAD_KERNEL_TIME 0u
 #define VIBEOS_NT_STHREAD_USER_TIME   8u
@@ -453,6 +457,7 @@ typedef struct {
 /* SYSTEM_PERFORMANCE_INFORMATION (class 2): the fields filled here, by offset. */
 #define VIBEOS_NT_SYSTEM_PERFORMANCE_INFORMATION 2u
 #define VIBEOS_NT_SYSTEM_PERFORMANCE_SIZE 312u
+#define VIBEOS_NT_SPI_IDLE_TIME        0u   /* every processor's together */
 #define VIBEOS_NT_SPI_AVAILABLE_PAGES 44u
 #define VIBEOS_NT_SPI_COMMITTED_PAGES 48u
 #define VIBEOS_NT_SPI_COMMIT_LIMIT    52u

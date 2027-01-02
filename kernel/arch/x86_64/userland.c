@@ -453,6 +453,8 @@ static void hw_sched_bringup(const vibeos_boot_info_t *boot_info) {
          * "No working init found". */
         hw_panic("init could not be started");
     }
+    /* It comes from no path an exec could have named it after. */
+    vibeos_task_set_comm(&g_tasks[hello_id].id, "init", 5u);
     /* The scheduler demo's two tasks are a self-test's, not a system's: a
      * production root starts none of them (M-221), and on a self-test boot a
      * demo that cannot start is said and nothing more - it used to take init

@@ -12,6 +12,7 @@
 #include "vibeos/backing.h"
 #include "vibeos/mm_stats.h"
 #include "vibeos/random.h"
+#include "vibeos/umem.h"
 
 /* The clock in 100-ns units, the unit of every NT time. It advances a tick at a
  * time, as Linux's clocks do here: a resolution the timer has, not one it
@@ -83,8 +84,23 @@ static long nt_random(uint64_t buf, uint32_t len, uint64_t ret_len) {
     return NT_STATUS(VIBEOS_STATUS_SUCCESS);
 }
 
-/* SystemPerformanceInformation: the pages free and the pages in use. The I/O,
- * cache and pool counters after them are zero - nothing here counts them. */
+/* What the processors idled, all of them together. */
+static uint64_t idle_ticks(void) {
+    const uint32_t mask = ks_cpus_online_mask();
+    uint64_t user, system, idle, all = 0;
+    uint32_t i;
+
+    for (i = 0; i < 32u; i++) {
+        if ((mask >> i) & 1u) {
+            vibeos_account_cpu(i, &user, &system, &idle);
+            all += idle;
+        }
+    }
+    return all;
+}
+
+/* SystemPerformanceInformation: the time idled, the pages free and the pages in
+ * use. The I/O, cache and pool counters are zero - nothing here counts them. */
 static long nt_system_performance(uint64_t buf, uint32_t len, uint64_t ret_len) {
     uint8_t b[VIBEOS_NT_SYSTEM_PERFORMANCE_SIZE];
     const vibeos_mm_stats_t *st = vibeos_mm_stats();
@@ -96,6 +112,7 @@ static long nt_system_performance(uint64_t buf, uint32_t len, uint64_t ret_len) 
     for (i = 0; i < sizeof(b); i++) {
         b[i] = 0;
     }
+    *(uint64_t *)(void *)(b + VIBEOS_NT_SPI_IDLE_TIME) = nt_ticks_to_100ns(idle_ticks());
     *(uint32_t *)(void *)(b + VIBEOS_NT_SPI_AVAILABLE_PAGES) = (uint32_t)st->frames_free;
     *(uint32_t *)(void *)(b + VIBEOS_NT_SPI_COMMITTED_PAGES) = (uint32_t)(st->frames_total - st->frames_free);
     *(uint32_t *)(void *)(b + VIBEOS_NT_SPI_COMMIT_LIMIT) = (uint32_t)st->frames_total;
@@ -171,27 +188,64 @@ static int system_thread(uint32_t pid, uint32_t *tid, uint8_t *b) {
     return s >= 0;
 }
 
+/* What Windows lists before every process: number 0, without a name, with a
+ * thread for each processor and the time they idled as the kernel's. A task
+ * manager takes the first of the list for it. Its length. */
+static uint32_t idle_process(uint64_t buf, uint32_t len, int *bad) {
+    uint8_t b[VIBEOS_NT_SPROC_SIZE], t[VIBEOS_NT_STHREAD_SIZE];
+    const uint32_t mask = ks_cpus_online_mask();
+    uint32_t i, threads = 0, need = sizeof(b);
+
+    for (i = 0; i < 32u; i++) {
+        uint64_t user, system, idle;
+
+        if (!((mask >> i) & 1u)) {
+            continue;
+        }
+        vibeos_account_cpu(i, &user, &system, &idle);
+        si_zero(t, sizeof(t));
+        si_put(t, VIBEOS_NT_STHREAD_KERNEL_TIME, nt_ticks_to_100ns(idle), 8u);
+        si_put(t, VIBEOS_NT_STHREAD_STATE, 2u, 4u);
+        *bad |= need + sizeof(t) <= len && nt_copy_out(buf + need, t, sizeof(t)) != 0;
+        need += (uint32_t)sizeof(t);
+        threads++;
+    }
+    si_zero(b, sizeof(b));
+    si_put(b, VIBEOS_NT_SPROC_THREADS, threads, 4u);
+    si_put(b, VIBEOS_NT_SPROC_KERNEL_TIME, nt_ticks_to_100ns(idle_ticks()), 8u);
+    *bad |= need <= len && nt_copy_out(buf, b, sizeof(b)) != 0;
+    return need;
+}
+
 /* SystemProcessInformation: every user process - Linux's too, there is one
  * table - with its threads after it and its name after those. Each record is
  * read under the lock and written without it, so what comes back is one
  * process at a time and not one instant of the whole machine, as on Windows.
  * The length needed is always told, and nothing is written past the one given.
- * Memory, handle and I/O counts are zero: nothing here counts them. */
+ * The peaks are what is there now, and the handle and I/O counts zero: nothing
+ * here keeps them (WO-136). */
 static long nt_system_processes(uint64_t buf, uint32_t len, uint64_t ret_len) {
     uint8_t b[VIBEOS_NT_SPROC_SIZE], name[2u * 64u + 2u];
-    uint32_t need = 0, pid = 0, last = 0xFFFFFFFFu, tid;
     int s, bad = 0;
+    uint32_t need = idle_process(buf, len, &bad), pid = 0, last = 0, tid;
 
     for (;;) {
         char exe[VIBEOS_PATH_MAX];
         uint32_t i, from = 0, threads = 0, units, at = need;
         uint64_t all, user = 0;
+        vibeos_umem_size_t size = { 0, 0 };
+        vibeos_procstate_t *ps = 0;
+        uint32_t seq = 0;
 
         si_zero(b, sizeof(b));
         ks_lock(ks_sched_lock(), __func__);
         s = next_task(0, pid);
         if (s >= 0) {
-            const char *path = ks_image(s)->exe_path;
+            /* The first program was started by the kernel, and from no path. */
+            const char *path = ks_image(s)->exe_path[0] ? ks_image(s)->exe_path : ks_id(s)->comm;
+
+            ps = vibeos_ps_hold(s);
+            seq = ks_seq(s);
 
             pid = ks_id(s)->tgid;
             all = vibeos_linux_cpu(s, 1, &user);
@@ -211,6 +265,14 @@ static long nt_system_processes(uint64_t buf, uint32_t len, uint64_t ret_len) {
         if (s < 0) {
             break;
         }
+        if (ps) {
+            (void)vibeos_umem_size(ps, s, seq, &size);   /* interrupted: told as 0 */
+            ks_procstate_put(ps);
+        }
+        si_put(b, VIBEOS_NT_SPROC_PEAK_VIRTUAL, size.bytes, 8u);
+        si_put(b, VIBEOS_NT_SPROC_VIRTUAL, size.bytes, 8u);
+        si_put(b, VIBEOS_NT_SPROC_PEAK_WORKING, size.resident * 4096u, 8u);
+        si_put(b, VIBEOS_NT_SPROC_WORKING, size.resident * 4096u, 8u);
         need += VIBEOS_NT_SPROC_SIZE;
         for (tid = 0;; threads++) {
             uint8_t t[VIBEOS_NT_STHREAD_SIZE];
@@ -234,7 +296,7 @@ static long nt_system_processes(uint64_t buf, uint32_t len, uint64_t ret_len) {
         need += i;
         si_put(b, VIBEOS_NT_SPROC_THREADS, threads, 4u);
         bad |= need <= len && nt_copy_out(buf + at, b, sizeof(b)) != 0;
-        if (last != 0xFFFFFFFFu && need <= len) {
+        if (need <= len) {
             const uint32_t next = at - last;
 
             bad |= nt_copy_out(buf + last + VIBEOS_NT_SPROC_NEXT, &next, sizeof(next)) != 0;

@@ -587,3 +587,60 @@ long vibeos_umem_map_file_vm(vibeos_vmspace_t *v, vibeos_procstate_t *ps, uint64
                              vibeos_file_t *f, uint64_t off, int shared, const vibeos_vma_t *t) {
     return map_file(-1, v, ps, base, len, f, off, shared, t);
 }
+
+/* The pages of `ps` in memory. A table that is not there is stepped over: most
+ * of what a program reserves it never touches. */
+static uint64_t resident_pages(const vibeos_procstate_t *ps, vibeos_vmspace_t *v) {
+    const vibeos_vma_t *r;
+    uint64_t pages = 0;
+    uint32_t n = 0, walked = 0;
+
+    for (r = ps->mm->vmas.head; r && n < 4096u; r = r->next, n++) {
+        uint64_t va = r->base;
+
+        while (va < r->base + r->len) {
+            const uint64_t there = vibeos_vmspace_next_table(v, va);
+
+            if (there == 0u) {
+                break;
+            }
+            if (there != va) {
+                va = there;
+                continue;
+            }
+            pages += vibeos_vmspace_resident(v, va) == 1 ? 1u : 0u;
+            walk_breath(&walked);
+            va += 4096u;
+        }
+    }
+    return pages;
+}
+
+int vibeos_umem_size(vibeos_procstate_t *ps, int slot, uint32_t seq, vibeos_umem_size_t *out) {
+    vibeos_vmspace_t v;
+    const int pin = ks_aspace_pin(slot, seq, &v);
+    const vibeos_vma_t *r;
+    uint32_t n = 0;
+
+    out->bytes = 0;
+    out->resident = 0;
+    if (ks_mm_lock_other(ps) != 0) {
+        if (pin >= 0) {
+            ks_aspace_unpin(pin);
+        }
+        return -VIBEOS_EINTR;   /* its holder is not ours to wait out (M-316) */
+    }
+    for (r = ps->mm->vmas.head; r && n < 4096u; r = r->next, n++) {
+        out->bytes += r->len;
+    }
+    /* An exec gives the task its new state before its new address space: with
+     * the state asked about still its own, the space held is that one's. */
+    if (pin >= 0 && ks_ps(slot) == ps) {
+        out->resident = resident_pages(ps, &v);
+    }
+    ks_mm_unlock(ps);
+    if (pin >= 0) {
+        ks_aspace_unpin(pin);
+    }
+    return 0;
+}

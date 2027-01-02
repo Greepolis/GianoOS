@@ -391,6 +391,8 @@ static void t_system_figures(void) {
                    ST(VIBEOS_STATUS_INFO_LENGTH_MISMATCH),
            "or two, and not one and a part");
 
+    expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_PERFORMANCE_INFORMATION, out, 312, lenp, 0) ==
+                   ST(VIBEOS_STATUS_SUCCESS) && v[0] == 100000u, "and the machine's idle time is all of theirs");
     expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_FILE_CACHE_INFORMATION, out, 64, lenp, 0) ==
                    ST(VIBEOS_STATUS_SUCCESS) && *got == 64u && v[0] == vibeos_cache_resident() * 4096ull && v[5] == vibeos_cache_resident() &&
                nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_FILE_CACHE_INFORMATION, out, 8, 0, 0) ==
@@ -403,10 +405,20 @@ static void t_system_figures(void) {
 static void t_system_processes(void) {
     const uint32_t pid = ks_id(ks_current())->tgid;
     int second = kf_spawn(303, 303), lead = kf_spawn(301, 301), dead = kf_spawn(302, 302);
-    uint64_t lenp = kf_ualloc(4), out = kf_ualloc(4096);
+    uint64_t lenp = kf_ualloc(4), out = kf_ualloc(8192), where = 0, size = 0x5000u, user, system, idle;
     uint8_t *p = (uint8_t *)kf_uptr(out), *q = 0;
-    uint32_t *need = (uint32_t *)kf_uptr(lenp), at = 0, seen = 0, len, mine = 0;
+    uint32_t *need = (uint32_t *)kf_uptr(lenp), at = 0, seen = 0, len, mine = 0, bare = 0;
     static const char path[] = "/win/other.exe";
+    const int me = ks_current();
+
+    /* Five pages of the other's, two of them touched. */
+    kf_set_current(lead);
+    expect(valloc(&where, &size, 0, 0x3000u, 4u) == ST(VIBEOS_STATUS_SUCCESS) && kf_poke(where, &size, 8) == 0 &&
+               kf_poke(where + 0x3000u, &size, 8) == 0, "memory of another process");
+    kf_set_current(me);
+    (void)vibeos_account_init(8, 4);
+    vibeos_account_tick(2, -1, 0, 0);
+    vibeos_account_cpu(2, &user, &system, &idle);
 
     ks_id(second)->tgid = 301;
     ks_id(second)->is_thread = 1;
@@ -415,7 +427,8 @@ static void t_system_processes(void) {
     memcpy(ks_image(lead)->exe_path, path, sizeof(path));
     (void)vibeos_task_transition((uint32_t)dead, VIBEOS_TASK_RUNNING, "test");
     (void)vibeos_task_transition((uint32_t)dead, VIBEOS_TASK_ZOMBIE, "test");
-    memset(p, 0xA5, 4096);
+    memcpy(ks_id(me)->comm, "init", 5);
+    memset(p, 0xA5, 8192);
     expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_PROCESS_INFORMATION, 0, 0, lenp, 0) ==
                    ST(VIBEOS_STATUS_INFO_LENGTH_MISMATCH) && *need > 3u * VIBEOS_NT_STHREAD_SIZE,
            "SystemProcessInformation: no buffer, and the length it takes");
@@ -426,25 +439,38 @@ static void t_system_processes(void) {
     expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_PROCESS_INFORMATION, out, len, lenp, 0) ==
                    ST(VIBEOS_STATUS_SUCCESS) && *need == len && p[len] == 0xA5u,
            "the length it asked for is enough");
+    expect(*(uint64_t *)(void *)(p + VIBEOS_NT_SPROC_PID) == 0u && *(uint32_t *)(void *)(p + VIBEOS_NT_SPROC_THREADS) == 4u &&
+               *(uint16_t *)(void *)(p + VIBEOS_NT_SPROC_NAME) == 0u && idle == 1u &&
+               *(uint64_t *)(void *)(p + VIBEOS_NT_SPROC_KERNEL_TIME) == 100000u &&
+               *(uint64_t *)(void *)(p + VIBEOS_NT_SPROC_SIZE + 2u * VIBEOS_NT_STHREAD_SIZE + VIBEOS_NT_STHREAD_KERNEL_TIME) == 100000u &&
+               *(uint32_t *)(void *)p == VIBEOS_NT_SPROC_SIZE + 4u * VIBEOS_NT_STHREAD_SIZE,
+           "the idle one first: no number, no name, a thread for each processor, and what they idled");
     for (;;) {
         const uint32_t next = *(uint32_t *)(void *)(p + at), id = *(uint32_t *)(void *)(p + at + VIBEOS_NT_SPROC_PID);
 
         seen++;
         mine += id == pid;
         q = id == 301u ? p + at : q;
+        bare += id != 0u && *(uint16_t *)(void *)(p + at + VIBEOS_NT_SPROC_NAME) == 0u;
         expect(id != 302u && id != 303u, "neither the dead nor a thread is a process");
         if (next == 0u || at + next >= len) {
             break;
         }
         at += next;
     }
-    expect(seen >= 2u && mine == 1u && q != 0, "every process is there once, one after another");
+    expect(seen >= 3u && mine == 1u && q != 0, "every process is there once, one after another");
+    expect(bare == 0u, "each with a name: its own, when it came from no file");
     if (q) {
         const uint8_t *t = q + VIBEOS_NT_SPROC_SIZE;
         const uint64_t name = *(uint64_t *)(void *)(q + VIBEOS_NT_SPROC_NAME + 8u);
 
         expect(*(uint32_t *)(void *)(q + VIBEOS_NT_SPROC_THREADS) == 2u &&
                    *(uint64_t *)(void *)(q + VIBEOS_NT_SPROC_PARENT) == pid, "its threads counted, its parent named");
+        expect(*(uint64_t *)(void *)(q + VIBEOS_NT_SPROC_VIRTUAL) == 0x5000u &&
+                   *(uint64_t *)(void *)(q + VIBEOS_NT_SPROC_PEAK_VIRTUAL) == 0x5000u &&
+                   *(uint64_t *)(void *)(q + VIBEOS_NT_SPROC_WORKING) == 0x2000u &&
+                   *(uint64_t *)(void *)(q + VIBEOS_NT_SPROC_PEAK_WORKING) == 0x2000u && g_kf_aspace_pins == 0,
+               "what it asked for, and what of that is in memory");
         expect(*(const uint64_t *)(const void *)(t + VIBEOS_NT_STHREAD_TID) == 301u &&
                    *(const uint64_t *)(const void *)(t + VIBEOS_NT_STHREAD_SIZE + VIBEOS_NT_STHREAD_TID) == 303u &&
                    *(const uint64_t *)(const void *)(t + VIBEOS_NT_STHREAD_SIZE + VIBEOS_NT_STHREAD_PID) == 301u,

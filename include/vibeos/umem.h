@@ -101,6 +101,17 @@ long vibeos_umem_map_file(int me, vibeos_procstate_t *ps, uint64_t base, uint64_
 long vibeos_umem_map_file_vm(vibeos_vmspace_t *v, vibeos_procstate_t *ps, uint64_t base, uint64_t len,
                              vibeos_file_t *f, uint64_t off, int shared, const vibeos_vma_t *t);
 
+/* How much of its address space the process `ps`, held by the caller, has asked
+ * for and how many pages of it are in memory. Task `slot` of tenancy `seq` is
+ * one of its own: its tables are held for the walk, so they may be another's.
+ * With none to hold the pages are 0. -EINTR when a signal ended the wait for
+ * the address space; nothing else may be locked. */
+typedef struct {
+    uint64_t bytes;
+    uint64_t resident;
+} vibeos_umem_size_t;
+int vibeos_umem_size(vibeos_procstate_t *ps, int slot, uint32_t seq, vibeos_umem_size_t *out);
+
 /* Give the pages of [addr, end) that exist the protection `prot`: present
  * ones, swapped ones, copy-on-write ones as the page-table layer keeps each.
  * The region list is the caller's to have changed first. */
