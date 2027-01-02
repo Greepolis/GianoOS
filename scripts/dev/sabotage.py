@@ -230,7 +230,7 @@ def main():
             fh.write(original)
         os.remove(backup)
 
-    verdict, _ = build_and_test(build_dir)
+    verdict, _ = build_and_test(build_dir, verify)
     print("--- restored: %s" % verdict)
     if weak:
         print("cases that proved nothing: " + ", ".join(weak))

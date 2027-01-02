@@ -15,7 +15,7 @@ cd "$(dirname "$0")/../.." || exit 1
 case "${1:-window}" in
     window) src="tests/win/window_tests.c user/win/user32/window.c user/win/user32/screen.c user/win/user32/clip.c user/win/user32/hook.c user/win/kernel32/con_input.c" ;;
     screen) src="tests/win/screen_tests.c user/win/user32/window.c user/win/user32/screen.c user/win/user32/clip.c user/win/user32/hook.c user/win/kernel32/con_input.c" ;;
-    dialog) src="tests/win/dialog_tests.c user/win/user32/window.c user/win/user32/clip.c user/win/user32/hook.c user/win/user32/misc.c user/win/user32/icon.c user/win/user32/system.c user/win/user32/paint.c user/win/user32/controls.c user/win/user32/scroll.c user/win/user32/caret.c user/win/user32/edit.c user/win/user32/list.c user/win/user32/combo.c user/win/user32/menu.c user/win/user32/menuloop.c user/win/user32/dialog.c user/win/comdlg32/filedlg.c user/win/comctl32/comctl32.c user/win/comctl32/status.c user/win/comctl32/tab.c user/win/comctl32/images.c user/win/kernel32/con_input.c user/win/gdi32/gdi32.c user/win/gdi32/dc.c user/win/gdi32/draw.c user/win/gdi32/ttf.c user/win/gdi32/fonts.c user/win/gdi32/fontinfo.c user/win/gdi32/raster.c kernel/io/font.c" ;;
+    dialog) src="tests/win/dialog_tests.c user/win/user32/window.c user/win/user32/clip.c user/win/user32/hook.c user/win/user32/misc.c user/win/user32/icon.c user/win/user32/system.c user/win/user32/paint.c user/win/user32/controls.c user/win/user32/scroll.c user/win/user32/caret.c user/win/user32/edit.c user/win/user32/list.c user/win/user32/combo.c user/win/user32/menu.c user/win/user32/menuloop.c user/win/user32/dialog.c user/win/comdlg32/filedlg.c user/win/comctl32/comctl32.c user/win/comctl32/status.c user/win/comctl32/tab.c user/win/comctl32/images.c user/win/comctl32/header.c user/win/comctl32/listview.c user/win/kernel32/con_input.c user/win/gdi32/gdi32.c user/win/gdi32/dc.c user/win/gdi32/draw.c user/win/gdi32/ttf.c user/win/gdi32/fonts.c user/win/gdi32/fontinfo.c user/win/gdi32/raster.c kernel/io/font.c" ;;
     raster) src="tests/win/raster_tests.c user/win/gdi32/raster.c kernel/io/font.c" ;;
     gdi) src="tests/win/gdi_tests.c user/win/gdi32/gdi32.c user/win/gdi32/dc.c user/win/gdi32/draw.c user/win/gdi32/ttf.c user/win/gdi32/fonts.c user/win/gdi32/fontinfo.c user/win/gdi32/raster.c kernel/io/font.c" ;;
     subclass) src="tests/win/subclass_tests.c user/win/comctl32/comctl32.c" ;;
@@ -27,10 +27,30 @@ esac
 cc=$(command -v clang || command -v gcc) || exit 1
 d=$(mktemp -d) || exit 1
 trap 'rm -f "$d/w" "$d/log"; rmdir "$d"' EXIT
-# shellcheck disable=SC2086 # a list of files
-if ! "$cc" -std=gnu11 -g -O1 -Wall -Wextra -Werror -Wno-error=unused-function -Wno-error=unused-variable \
-    -fsanitize=address,undefined -fno-sanitize-recover=undefined -Iuser/win/include -Iinclude \
-    $src -lpthread -o "$d/w" 2> "$d/log"; then
+# The last object of each file is kept with the hash of everything that decides it - the
+# preprocessed source, the flags, the compiler - so a sabotage case builds the one file it broke
+# and not the thirty beside. By tree and part: two may run at once.
+keep=${XDG_CACHE_HOME:-$HOME/.cache}/vibeos-verify-window/$(pwd | sha256sum | cut -c1-12)-${1:-window}
+mkdir -p "$keep" || exit 1
+export cc keep d
+export flags="-std=gnu11 -g -O1 -Wall -Wextra -Werror -Wno-error=unused-function -Wno-error=unused-variable \
+-fsanitize=address,undefined -fno-sanitize-recover=undefined -Iuser/win/include -Iinclude"
+# shellcheck disable=SC2016 # the inner shell's own
+one='n=${1//\//_}
+"$cc" $flags -E "$1" -o "$keep/$n.i" 2>> "$d/log" || exit 1
+k=$({ "$cc" --version; echo "$flags"; cat "$keep/$n.i"; } | sha256sum)
+if [ "$k" != "$(cat "$keep/$n.key" 2>/dev/null)" ]; then
+    : > "$keep/$n.key"
+    "$cc" $flags -c "$1" -o "$keep/$n.o" 2>> "$d/log" || exit 1
+    echo "$k" > "$keep/$n.key"
+fi'
+objects=()
+for f in $src; do
+    objects+=("$keep/${f//\//_}.o")
+done
+# shellcheck disable=SC2086 # lists of files and of flags
+if ! printf '%s\n' $src | xargs -P 4 -I{} bash -c "$one" _ {} ||
+   ! "$cc" $flags "${objects[@]}" -lpthread -o "$d/w" 2>> "$d/log"; then
     echo "BUILD_FAILED"
     grep -m2 error "$d/log"
     exit 1
