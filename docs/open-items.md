@@ -52,5 +52,5 @@ is [next-steps.md](next-steps.md).
 | WO-131 | The clipboard is there since W9 step 4 (2027-01-02), within a program and through the compositor. Left: only text goes between programs, and what was copied ... | open: low |
 | WO-132 | The title bar's menu is the compositor's: what a program adds to GetSystemMenu is kept, answered for and found by its accelerators, but nobody sees it (W9 step ... | open: low, few programs add to it |
 | WO-133 | Programs of somebody else's (2027-01-02): of the 105 Wine ships, WineMine, Clock, Notepad and WinVer start and draw, and the others tried stop at a function we ... | open: the work of next-steps' Now |
-| WO-134 | `comdlg32`'s dialogs refuse (2027-01-02): Open, Save, Font, Find and Replace, Print. A program goes on without them, so Notepad edits a text it cannot save | open: after the common controls, which a file dialog is made of |
+| WO-134 | `comdlg32` has Open and Save (2027-01-02); Font, Find and Replace and Print refuse, and a program goes on without them. Open and Save pick one file, have no ... | open |
 | WO-135 | `comctl32` has subclassing and none of its classes: status bar, toolbar, tabs, list and tree views, image lists. The Task Manager ends at its status bar | open: next |

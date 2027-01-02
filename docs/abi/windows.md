@@ -1667,19 +1667,23 @@ handful of names; 104 of the 105 wanted one library that did not exist.
   wants at every boot.
 - CompareString orders as a dictionary: the letters first, and case only between texts that
   are otherwise the same. It went by code unit, and the new check said so.
+- **The Open and Save dialogs** (`comdlg32/filedlg.c`): folders on the left, files on the
+  right, a name and a type below, out of `user32`'s own controls. What a program adds of its
+  own - Notepad's choice of encoding - is a dialog within it, told of each step, which may
+  refuse a name.
 - **Refusals in place of ends.** A missing function ends a program when it is called, and a
-  text with it. `comdlg32`'s dialogs say they could not be made, printing that there is no
+  text with it. `comdlg32`'s other dialogs say they could not be made, printing that there is no
   printer, SetPriorityClass that only the normal class is there, and the tray takes no icon.
 
-**Wine's Notepad and WinVer run** (by their pictures). Notepad cannot open or save a file
-yet: that is the dialog (WO-134). The Task Manager ends by itself, its status bar being one
+**Wine's Notepad and WinVer run.** Notepad was typed into, saved its text through the dialog,
+and listed the file in the next one. Font, Find and Print are refused (WO-134). The Task Manager ends by itself, its status bar being one
 of the common controls (WO-135).
 
 What is not as Microsoft's: a stream does not turn LF into CR LF, whatever `_setmode`
 asks; only the C locale; strtod reads neither hexadecimal nor "inf"; %hhd takes a byte,
 as Microsoft documents, where Wine's prints the whole number.
 
-The cases are `win-ucrt.txt`, `win-ucrt-scan.txt`, `win-subclass.txt` and two in
+The cases are `win-ucrt.txt`, `win-ucrt-scan.txt`, `win-subclass.txt`, `win-filedlg.txt` and two in
 `win-ntrtl.txt`; hello.exe asks the built DLL for
 its arguments, environment, printf and `errno` at every boot. The programs themselves are
 tried by hand (WO-133).
