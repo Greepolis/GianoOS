@@ -1,12 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* comdlg32.dll, before its dialogs (WO-134): each says that it could not be made, which
- * a program takes as an answer and goes on, its text still there - where a function that
- * is missing would end it. Of printing it says there is no printer, which is so. */
+/* comdlg32.dll. Open and Save are in filedlg.c. The others are not here yet (WO-134) and say
+ * that they could not be made, which a program takes as an answer and goes on, its text still
+ * there - where a function that is missing would end it. Of printing it says there is no
+ * printer, which is so. */
 
-#include "vibeos_ntdll.h"
-
-#define CDERR_DIALOGFAILURE  0xFFFFu
-#define PDERR_NODEFAULTPRN   0x1008u
+#include "comdlg32.h"
 
 static uint32_t g_why;      /* of the last dialog */
 
@@ -15,11 +13,10 @@ static int32_t refuse(uint32_t why) {
     return 0;
 }
 
+void dlg_error(uint32_t why) { g_why = why; }
 uint32_t CommDlgExtendedError(void) { return g_why; }
 
 int32_t ChooseFontW(void *c) { (void)c; return refuse(CDERR_DIALOGFAILURE); }
-int32_t GetOpenFileNameW(void *c) { (void)c; return refuse(CDERR_DIALOGFAILURE); }
-int32_t GetSaveFileNameW(void *c) { (void)c; return refuse(CDERR_DIALOGFAILURE); }
 uint64_t FindTextW(void *c) { (void)c; return (uint64_t)refuse(CDERR_DIALOGFAILURE); }
 uint64_t ReplaceTextW(void *c) { (void)c; return (uint64_t)refuse(CDERR_DIALOGFAILURE); }
 int32_t PrintDlgW(void *c) { (void)c; return refuse(PDERR_NODEFAULTPRN); }

@@ -3388,6 +3388,8 @@ static void words(void) {
     g_screen = 1;
 }
 
+#include "filedlg_tests.h"
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     gdi_start();
@@ -3414,6 +3416,7 @@ int main(void) {
     small_pictures();
     words();
     refused();
+    file_dialogs();
     printf("dialog: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail != 0;
 }

@@ -1,0 +1,59 @@
+# The Open and Save dialogs (user/win/comdlg32/filedlg.c), broken; caught by the host test
+# vibeos-dialog-host.
+#
+# Target source: user/win/comdlg32/filedlg.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-window.sh dialog" python3 scripts/dev/sabotage.py user/win/comdlg32/filedlg.c scripts/dev/cases/win-filedlg.txt
+
+### a file is written over and nobody is asked
+--- old
+    } else if (s->save && (f & OFN_OVERWRITEPROMPT) &&
++++ new
+    } else if (0 && s->save && (f & OFN_OVERWRITEPROMPT) &&
+
+### an answer longer than the program's room is written all the same
+--- old
+    if (!o->file || o->file_max < n) {
++++ new
+    if (!o->file) {
+
+### the program's no is not heard
+--- old
+    if (tell(dlg, s, CDN_FILEOK)) {
++++ new
+    if (tell(dlg, s, CDN_FILEOK) && 0) {
+
+### a file that is not there is opened
+--- old
+        if (!s->save && (f & OFN_FILEMUSTEXIST)) {
++++ new
+        if (0) {
+
+### a hidden file is shown
+--- old
+            if (s->find[0] & HIDDEN || (name[0] == '.' && !name[1])) {
++++ new
+            if (name[0] == '.' && !name[1]) {
+
+### a list of patterns is its first
+--- old
+        list = *end ? end + 1 : end;
++++ new
+        list = u"";
+
+### the program's folder changes though it asked that it should not
+--- old
+    if (!(o->flags & OFN_NOCHANGEDIR)) {
++++ new
+    if (1) {
+
+### a name is given no extension
+--- old
+    if (!e || extension(s->full)) {
++++ new
+    if (1) {
+
+### the name a program begins with does not say where
+--- old
+    if (at && at < PATH) {           /* the name it begins with says where */
++++ new
+    if (0) {
