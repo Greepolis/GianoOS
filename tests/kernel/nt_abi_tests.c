@@ -11,6 +11,8 @@
 
 #include "ksvc_fake.h"
 #include "vibeos/abi_nt.h"
+#include "vibeos/account.h"
+#include "vibeos/backing.h"
 #include "vibeos/abi_linux.h"
 #include "vibeos/linux_exports.h"
 #include "vibeos/nt_layout.h"
@@ -352,6 +354,50 @@ static void t_absolute_wait(void) {
            "a wait until a system time ends at that time");
 }
 
+/* What a task manager asks: the time, the processors, the files in memory. */
+static void t_system_figures(void) {
+    const uint64_t out = kf_ualloc(512), lenp = kf_ualloc(4);
+    uint8_t *const p = (uint8_t *)kf_uptr(out);
+    const uint64_t *const v = (const uint64_t *)(const void *)p;
+    const uint32_t *const got = (const uint32_t *)kf_uptr(lenp);
+    uint64_t user, system, idle;
+
+    expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_TIME_OF_DAY_INFORMATION, out, 48, lenp, 0) ==
+                   ST(VIBEOS_STATUS_SUCCESS) && *got == 48u && v[1] - v[0] == ks_ticks() * 100000u && v[2] == 0u,
+           "SystemTimeOfDayInformation: now, and when it started");
+    memset(p, 0xA5, 512);
+    expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_TIME_OF_DAY_INFORMATION, out, 16, lenp, 0) ==
+                   ST(VIBEOS_STATUS_SUCCESS) && *got == 16u && p[16] == 0xA5u &&
+               nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_TIME_OF_DAY_INFORMATION, out, 56, 0, 0) ==
+                   ST(VIBEOS_STATUS_INFO_LENGTH_MISMATCH),
+           "as much of it as there is room for, and no more than there is");
+
+    (void)vibeos_account_init(8, 4);
+    vibeos_account_tick(1, 2, 0, 1);
+    vibeos_account_tick(1, 2, 0, 1);
+    vibeos_account_tick(1, 2, 0, 0);
+    vibeos_account_tick(1, -1, 0, 0);
+    vibeos_account_cpu(1, &user, &system, &idle);
+    memset(p, 0xA5, 512);
+    expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION, out, 480, lenp, 0) ==
+                   ST(VIBEOS_STATUS_SUCCESS) && *got == 4u * 48u && p[4u * 48u] == 0xA5u,
+           "SystemProcessorPerformanceInformation: the four there are");
+    expect(user == 2u && v[6] == 100000u && v[7] == 200000u && v[8] == 200000u && v[0] == 0u,
+           "of the second the idle time, that and the kernel's, and the programs'");
+    memset(p, 0xA5, 512);
+    expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION, out, 96, lenp, 0) ==
+                   ST(VIBEOS_STATUS_SUCCESS) && *got == 96u && p[96] == 0xA5u &&
+               nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION, out, 50, 0, 0) ==
+                   ST(VIBEOS_STATUS_INFO_LENGTH_MISMATCH),
+           "or two, and not one and a part");
+
+    expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_FILE_CACHE_INFORMATION, out, 64, lenp, 0) ==
+                   ST(VIBEOS_STATUS_SUCCESS) && *got == 64u && v[0] == vibeos_cache_resident() * 4096ull && v[5] == vibeos_cache_resident() &&
+               nt(VIBEOS_NT_NR_NtQuerySystemInformation, VIBEOS_NT_SYSTEM_FILE_CACHE_INFORMATION, out, 8, 0, 0) ==
+                   ST(VIBEOS_STATUS_INFO_LENGTH_MISMATCH),
+           "SystemFileCacheInformation: the files' pages in memory");
+}
+
 /* The processes and their threads (WO-059). The other process's second thread
  * has the lower slot of the two and the higher id: the order told is the ids'. */
 static void t_system_processes(void) {
@@ -443,6 +489,7 @@ static void t_system(void) {
                        ST(VIBEOS_STATUS_INFO_LENGTH_MISMATCH),
                "SystemPerformanceInformation: the pages free and in use add up to the machine's");
     }
+    t_system_figures();
     expect(nt(VIBEOS_NT_NR_NtQuerySystemInformation, 7, buf, 64, 0, 0) ==
                ST(VIBEOS_STATUS_INVALID_INFO_CLASS), "a class W1 does not answer");
     t_system_processes();

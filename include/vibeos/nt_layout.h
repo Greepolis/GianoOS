@@ -456,6 +456,24 @@ typedef struct {
 #define VIBEOS_NT_SPI_AVAILABLE_PAGES 44u
 #define VIBEOS_NT_SPI_COMMITTED_PAGES 48u
 #define VIBEOS_NT_SPI_COMMIT_LIMIT    52u
+
+/* SYSTEM_TIMEOFDAY_INFORMATION (3), SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION (8, one for each
+ * processor) and SYSTEM_FILECACHE_INFORMATION (21): the fields filled here, by offset. */
+#define VIBEOS_NT_SYSTEM_TIME_OF_DAY_INFORMATION 3u
+#define VIBEOS_NT_SYSTEM_TIME_OF_DAY_SIZE 48u
+#define VIBEOS_NT_STOD_BOOT    0u
+#define VIBEOS_NT_STOD_NOW     8u
+#define VIBEOS_NT_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION 8u
+#define VIBEOS_NT_SYSTEM_PROCESSOR_PERFORMANCE_SIZE 48u
+#define VIBEOS_NT_SPPI_IDLE    0u
+#define VIBEOS_NT_SPPI_KERNEL  8u   /* the idle time is in it */
+#define VIBEOS_NT_SPPI_USER   16u
+#define VIBEOS_NT_SYSTEM_FILE_CACHE_INFORMATION 21u
+#define VIBEOS_NT_SYSTEM_FILE_CACHE_SIZE 64u
+#define VIBEOS_NT_SFCI_SIZE    0u   /* in bytes; the peak is the next */
+#define VIBEOS_NT_SFCI_PEAK    8u
+#define VIBEOS_NT_SFCI_PAGES  40u   /* and again in pages; its peak is the next */
+
 /* Not Windows': random bytes from the kernel's pool, for our bcrypt,
  * bcryptprimitives and advapi32 (docs/shell/s7.md step 3). Windows reaches the
  * same pool through an ioctl on \Device\CNG, and this kernel has neither a

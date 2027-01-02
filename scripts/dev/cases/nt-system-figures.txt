@@ -1,0 +1,34 @@
+# What a task manager asks the system, broken; caught by vibeos-nt-abi in the host tests.
+#
+# Target source: kernel/abi/nt/system.c
+# Run: SABOTAGE_VERIFY="bash scripts/dev/verify-host-quick.sh" python3 scripts/dev/sabotage.py kernel/abi/nt/system.c scripts/dev/cases/nt-system-figures.txt
+
+### the machine started when it is asked
+--- old
+    si_put(b, VIBEOS_NT_STOD_BOOT, nt_ticks_to_filetime(0), 8u);
++++ new
+    si_put(b, VIBEOS_NT_STOD_BOOT, nt_ticks_to_filetime(ks_ticks()), 8u);
+
+### the idle time is not in the kernel's
+--- old
+nt_ticks_to_100ns(system + idle), 8u);
++++ new
+nt_ticks_to_100ns(system), 8u);
+
+### processors are written past the room there is
+--- old
+    for (i = 0; i < 32u && done < len; i++) {
++++ new
+    for (i = 0; i < 32u; i++) {
+
+### a length that holds a part of one is taken
+--- old
+    if (len == 0u || len % sizeof(b) != 0u) {
++++ new
+    if (len == 0u) {
+
+### the files' pages are told as bytes
+--- old
+    si_put(b, VIBEOS_NT_SFCI_SIZE, pages * 4096u, 8u);
++++ new
+    si_put(b, VIBEOS_NT_SFCI_SIZE, pages + 1u, 8u);

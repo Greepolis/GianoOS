@@ -8,6 +8,8 @@
  * machine. */
 
 #include "nt_internal.h"
+#include "vibeos/account.h"
+#include "vibeos/backing.h"
 #include "vibeos/mm_stats.h"
 #include "vibeos/random.h"
 
@@ -247,6 +249,75 @@ static long nt_system_processes(uint64_t buf, uint32_t len, uint64_t ret_len) {
                      need > len ? VIBEOS_STATUS_INFO_LENGTH_MISMATCH : VIBEOS_STATUS_SUCCESS);
 }
 
+/* What a task manager asks beside the processes. The time: when the machine started and now;
+ * the time zone is UTC, as everywhere here. Of a shorter buffer that much is written. */
+static long nt_system_time_of_day(uint64_t buf, uint32_t len, uint64_t ret_len) {
+    uint8_t b[VIBEOS_NT_SYSTEM_TIME_OF_DAY_SIZE];
+
+    if (len > sizeof(b)) {
+        return NT_STATUS(VIBEOS_STATUS_INFO_LENGTH_MISMATCH);
+    }
+    si_zero(b, sizeof(b));
+    si_put(b, VIBEOS_NT_STOD_BOOT, nt_ticks_to_filetime(0), 8u);
+    si_put(b, VIBEOS_NT_STOD_NOW, nt_ticks_to_filetime(ks_ticks()), 8u);
+    if (nt_copy_out(buf, b, len) != 0 || (ret_len != 0u && nt_copy_out(ret_len, &len, sizeof(len)) != 0)) {
+        return NT_STATUS(VIBEOS_STATUS_ACCESS_VIOLATION);
+    }
+    return NT_STATUS(VIBEOS_STATUS_SUCCESS);
+}
+
+/* The time of each processor, as many as there is room for. Windows counts idling as the
+ * kernel's: what is left of that without it is the work. */
+static long nt_system_processors(uint64_t buf, uint32_t len, uint64_t ret_len) {
+    uint8_t b[VIBEOS_NT_SYSTEM_PROCESSOR_PERFORMANCE_SIZE];
+    const uint32_t mask = ks_cpus_online_mask();
+    uint32_t i, done = 0;
+
+    if (len == 0u || len % sizeof(b) != 0u) {
+        return NT_STATUS(VIBEOS_STATUS_INFO_LENGTH_MISMATCH);
+    }
+    for (i = 0; i < 32u && done < len; i++) {
+        uint64_t user, system, idle;
+
+        if (!((mask >> i) & 1u)) {
+            continue;
+        }
+        vibeos_account_cpu(i, &user, &system, &idle);
+        si_zero(b, sizeof(b));
+        si_put(b, VIBEOS_NT_SPPI_IDLE, nt_ticks_to_100ns(idle), 8u);
+        si_put(b, VIBEOS_NT_SPPI_KERNEL, nt_ticks_to_100ns(system + idle), 8u);
+        si_put(b, VIBEOS_NT_SPPI_USER, nt_ticks_to_100ns(user), 8u);
+        if (nt_copy_out(buf + done, b, sizeof(b)) != 0) {
+            return NT_STATUS(VIBEOS_STATUS_ACCESS_VIOLATION);
+        }
+        done += (uint32_t)sizeof(b);
+    }
+    if (ret_len != 0u && nt_copy_out(ret_len, &done, sizeof(done)) != 0) {
+        return NT_STATUS(VIBEOS_STATUS_ACCESS_VIOLATION);
+    }
+    return NT_STATUS(VIBEOS_STATUS_SUCCESS);
+}
+
+/* The files' pages in memory. What there was at most is not kept: it is what there is. */
+static long nt_system_file_cache(uint64_t buf, uint32_t len, uint64_t ret_len) {
+    uint8_t b[VIBEOS_NT_SYSTEM_FILE_CACHE_SIZE];
+    const uint64_t pages = vibeos_cache_resident();
+
+    if (len < VIBEOS_NT_SFCI_PEAK + 8u) {
+        return NT_STATUS(VIBEOS_STATUS_INFO_LENGTH_MISMATCH);
+    }
+    len = len < sizeof(b) ? len : (uint32_t)sizeof(b);
+    si_zero(b, sizeof(b));
+    si_put(b, VIBEOS_NT_SFCI_SIZE, pages * 4096u, 8u);
+    si_put(b, VIBEOS_NT_SFCI_PEAK, pages * 4096u, 8u);
+    si_put(b, VIBEOS_NT_SFCI_PAGES, pages, 8u);
+    si_put(b, VIBEOS_NT_SFCI_PAGES + 8u, pages, 8u);
+    if (nt_copy_out(buf, b, len) != 0 || (ret_len != 0u && nt_copy_out(ret_len, &len, sizeof(len)) != 0)) {
+        return NT_STATUS(VIBEOS_STATUS_ACCESS_VIOLATION);
+    }
+    return NT_STATUS(VIBEOS_STATUS_SUCCESS);
+}
+
 /* NtQuerySystemInformation(Class, Buffer, Length, ReturnLength). W1 answers
  * SystemBasicInformation, and the classes above; any other class is STATUS_INVALID_INFO_CLASS, and a
  * length other than the structure's STATUS_INFO_LENGTH_MISMATCH with nothing
@@ -268,6 +339,15 @@ static long nt_query_system_information(uint64_t cls, uint64_t buf, uint64_t len
     }
     if ((uint32_t)cls == VIBEOS_NT_SYSTEM_PROCESS_INFORMATION) {
         return nt_system_processes(buf, (uint32_t)len, ret_len);
+    }
+    if ((uint32_t)cls == VIBEOS_NT_SYSTEM_TIME_OF_DAY_INFORMATION) {
+        return nt_system_time_of_day(buf, (uint32_t)len, ret_len);
+    }
+    if ((uint32_t)cls == VIBEOS_NT_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION) {
+        return nt_system_processors(buf, (uint32_t)len, ret_len);
+    }
+    if ((uint32_t)cls == VIBEOS_NT_SYSTEM_FILE_CACHE_INFORMATION) {
+        return nt_system_file_cache(buf, (uint32_t)len, ret_len);
     }
     if ((uint32_t)cls != VIBEOS_NT_SYSTEM_BASIC_INFORMATION) {
         return NT_STATUS(VIBEOS_STATUS_INVALID_INFO_CLASS);
